@@ -1,0 +1,415 @@
+# Second, quicker versions of compute programs, made on your computer from your own copy of the title (forms_list).
+# <hash> <group> <how>   how: n  waves of 16 lanes        nl the same, reads left where the console has them
+#                             np nl without shorter forms nt nl for a program with an older hand-written first version
+#                             ns n with sound numbers     ws as wide as the first, with sound numbers
+# Trial flag no_<group> puts the first versions of a group back.
+# Groups that begin with "try" are bound only while the flag of that name is on.
+# With forms_alone = 1 only the version named here is compiled, and the flag does nothing (0 for a trial).
+# All were held against the first version on made-up data on an Arc 140T, and ran for hours in the title but for six new
+# ones: the two of group fog, 191ecaed66eea3b1, 2561af9577c47289, 26b8bbb2e7ae4dc6 and fd46520032208bed.
+
+# sun16: the sun's shadow filters
+191ecaed66eea3b1 sun16 nl    # CS_ShadowRenderTiledCascades
+1d44a723bdebbf27 sun16 nl    # CS_ShadowRenderTiledMiscHairAlpha
+20b78ee12ecdb57d sun16 nl    # CS_ShadowRenderTiledCascadesCBPPPC
+240cb516c1af0bc3 sun16 nl    # CS_ShadowRenderTiledMiscHair
+31d703207b51549a sun16 nl    # CS_ShadowRenderTiledMiscAlpha
+466ec41d3f9d24c0 sun16 nl    # CS_ShadowRenderTiledMiscPPPC
+56f3bf2d9388e5a7 sun16 nl    # CS_ShadowRenderTiledMiscCBPPPC
+65de113e23fa4fdd sun16 nl    # CS_ShadowRenderTiledMisc
+804b342cb4b9d1e9 sun16 nl    # CS_ShadowRenderTiledMiscCB
+922e1d0ee1e19a85 sun16 nl    # CS_ShadowRenderTiledCascadesAlphaCB
+ab5455fc6abb804f sun16 nl    # CS_ShadowRenderTiledCascadesAlpha
+abd7a22106898c66 sun16 nl    # CS_ShadowRenderTiledMiscHairAlphaPPPC
+b4b0427232707598 sun16 nl    # CS_ShadowRenderTiledMiscHairPPPC
+be6ce5d849d51127 sun16 nl    # CS_ShadowRenderTiledCascadesCB
+ce79e9eba7ae0348 sun16 nl    # CS_ShadowRenderTiledCascadesPPPC
+d7db57731ada919b sun16 nl    # CS_ShadowRenderTiledCascadesAlphaPPPC
+fa0bd10a35bfef3c sun16 nl    # CS_ShadowRenderTiledMiscAlphaPPPC
+
+# light16: lights
+2fe078146e7045ff light16 nl  # CS_Primary_Shade
+5a51983c7d66607b light16 nl  # CS_IrradianceCache_ShadeVerify
+6f225b641c5b0708 light16 nl  # CS_TransmissionVolumetrics_Tiled_LocalLights
+a53a7977fe762268 light16 nl  # CS_IrradianceCache_Shade
+ba8d7e9186d13c60 light16 nl  # CS_Primary_ShadeVerify
+
+# fog16: street fog
+5dc3b25986622949 fog16 np    # CS_TransmissionVolumetrics_Tiled
+
+# fog: fog gathers
+87df99711607dd60 fog n       # CS_Gather_Classified_19
+915ed81ea580a276 fog n       # CS_Gather_Classified_3
+
+# sprites16: particle light atlas
+2561af9577c47289 sprites16 nl# ptfx_CS_lightAtlas_Sprite
+c9da71da40af2e28 sprites16 nl# ptfx_CS_PreRenderSprite
+f8f50ab85e7b10bb sprites16 nl# CS_DrawBatch
+
+# read16: culling and lists
+55679a0547649d0b read16 nl   # CS_Tree_BatchCull
+73ac67482f6b6a5d read16 nl   # CS_GenerateWaterPatchWritingJobs_WithLODStitching
+7de0f9db96ddd295 read16 nl   # CS_VecMatMulAlignedOperation
+8dd8d739047fe557 read16 nl   # CS_GenerateShaderBinOffsets
+a1f6cdf8874960a9 read16 nl   # CS_DistanceWindowEmissivesCulling
+cbf9b65f2249ba96 read16 nl   # CS_CullWaterPatchesUsingCalmingInfo
+dd411d22d78b3625 read16 nl   # CS_GenerateRayBins
+
+# emit16: particle emitters
+06cf47dbd76827cd emit16 nl   # CS_Emit_Static_Sphere
+369cbe906ea72764 emit16 nl   # CS_Visibility
+660814153af43185 emit16 nl   # CS_UpdateParticles
+cd5aaf9ca7c2d8ee emit16 nl   # CS_Emit_Static_Box
+df3cf10a274e26ca emit16 nl   # CS_Emit_Static_Cylinder
+
+# rest16: rays that miss, and others
+03e3e26783a5799b rest16 nl   # CS_RayBudgeting_Cull_RayBinning
+06bb6e728c7c99bf rest16 n    # CS_RayMiss
+0a5d4f9047b3dce4 rest16 nl   # CS_IrradianceCache_IntegrateIrradianceSH
+0c028454b58543f0 rest16 nl   # CS_ShadowUnifiedClearRaster
+10efcf59eb60cca7 rest16 n    # CS_MinMaxDilate5x5
+130d3d04172e5456 rest16 nl   # CS_ResolveScreenSpace
+17af15c4015cb4b6 rest16 nl   # CS_Prop_BatchCull
+1a61a99e8379f7d6 rest16 nl   # CS_DisturbersContribution
+2da4beb386509b77 rest16 nl   # CS_AlphTransmissionPrefilterMip
+34992f2b65a789a5 rest16 nl   # CS_TemporalResolve1_Alpha
+577248728544d74b rest16 nl   # CS_ApplyCombinedDeferred
+5c6224a6bc3a4066 rest16 n    # CS_AlphaTransmissionDepthTileGenerationMip1
+647443e8b7b68415 rest16 nl   # CS_GeneratePowerOfTwoMips
+7168dd781ca7efb9 rest16 nl   # CS_RayPrePass_Opaque_SSR
+7c4002c5baa28f33 rest16 nl   # CS_GenerateNonPowerOfTwoAlongYMips
+9d1d228b02e56a96 rest16 nl   # CS_GenerateRayBinOffsets
+9e096a1111c6faaa rest16 nl   # CS_PreProjectionChild
+b48d48f8304e5bd3 rest16 n    # CS_ScreenProbe_RayMiss
+b7953a05b189dfc1 rest16 nl   # CS_DeferredFallbacksAlpha_SkyProbe
+b80cd30e37e3fa05 rest16 nl   # CS_ShadeAlpha
+bad01f53f53248e5 rest16 nl   # CS_MaterialTilesInitial
+cabb87599722e59a rest16 nl   # ptfx_CS_lightAtlas_NonLocalLights_Sprite
+d2b169b82f67ec5b rest16 nl   # CS_RayPrePass_Alpha
+e71c92f2a86c8760 rest16 n    # CS_GatherRaymarchedLocalLightsClassified24
+fd46520032208bed rest16 nl   # CS_ComputeLuminanceBilateralGrid
+
+# all16: programs that ask no other lane, first round
+0072b04d27519162 all16 nl    # CS_CreateDisturberTrailMap
+00bcbbf278ee3d9d all16 nl    # CS_FeedbackToParent4x4x4
+052a2316a03b9ba1 all16 nl    # CS_LUT3DBakeColorGradingAdjustments
+0560ac646b358460 all16 nl    # CS_LUT3DIdentity
+058b0f6379a8e312 all16 nl    # CS_ComputeFeedbackList
+08055d95e9ee79c0 all16 nl    # CS_ClearScatteringTransmittanceVolumes
+0908c3a85098c08c all16 nl    # CS_CloudDensityField
+09a73f5bcb3ee2e8 all16 nl    # CS_RayBudgeting_Fill
+0b5f4364e06ab9c9 all16 nl    # CS_ComputeAdditionalData
+0c0380d9ec648626 all16 nl    # CS_ResolveToGBufferTiled_6
+0e366d15868e17bd all16 nl    # CS_Classification_Water
+0f0b95cf52ddeb26 all16 n     # CS_ResetShadowMaskScreenBounds
+11276d0c8bbe180a all16 nl    # CS_RayPrePass_Water_SSR
+11bbed94ee7a3243 all16 nl    # CS_ReconstructSurfaces
+11c215a5997ddcc1 all16 n     # CS_UavMemMove
+128424b3011dae43 all16 n     # CS_ApplyDisturb
+130103b0f409c622 all16 n     # CS_EmitCounts_AddCountsFromAppend
+139e01b0f71621d9 all16 nl    # CS_SSSDilateHalf_MipMaps
+13c8daa0bad76f2a all16 n     # CS_AddOperation
+13dfdd3b1136e407 all16 n     # CS_Texture2DMipmap4_RGBA
+14264103296aa43a all16 nl    # CS_Primary_RegisterAllocationRequests
+142dd782c6bed4ac all16 nl    # CS_InitDepthPyramidWithCpuOcclusion4x3
+164a8fa92a2c699f all16 n     # CS_MultOperation
+186de5778eb555c8 all16 nl    # ptfx_CS_PreRenderViewportSprite
+19e215b47ff9112a all16 n     # CS_ClearFeedbackSetup
+1aa247ed3653b616 all16 nl    # CS_TransmissionVolumetrics_GenerateTiles
+1c8165626a581de4 all16 nl    # CS_ResolveToGBufferTiled_0
+1cb095c7bc126063 all16 n     # CS_ApplyDisplacement
+1d449fb6a212a044 all16 n     # CS_ClearPageFeedback
+1e2975e51218868a all16 nl    # CS_GpuSorting_Flip
+1e39de85388c6540 all16 nl    # CS_GenerateNonPowerOfTwoAlongXMips
+1f69e52b2cb228b9 all16 nl    # CS_CloudMap
+21e30428bed8410d all16 nl    # CS_ClampOperation
+2666062bd7f4c95d all16 n     # CS_ScatterOperation
+2781ba7ca7d68e34 all16 nl    # CS_Alpha_GenerateShaderBins
+2854b7f2e22168ed all16 nl    # CS_NearPlaneTileClassificationSingleRender_UseEarlyOut
+291822a279c07067 all16 nl    # CS_DOF2TileClassificationDownsample8x8
+2c3592e9bbad543f all16 nl    # CS_AlphaTransmissionHistoryResolve
+2fa2f94f560faf39 all16 nl    # CS_PreProjection
+305809281f57812f all16 nl    # CS_PlaceAddTechnique
+307e048e4cdd99d4 all16 nl    # CS_ShadowMaskPrunePrescalarizedLightMask
+31430354dd5c259c all16 nl    # CS_CullMaskPass
+3173882c28a20b75 all16 n     # CS_ClusterDepth
+34d88edf583f3778 all16 n     # CS_GeneratePrecisionVolumeDistanceField
+3506a565e0d3a428 all16 nl    # CS_Primary_PropagateProbeShadingSignal
+362753554f3ad60b all16 nl    # CS_ClearAnalytics
+374e035a642e7955 all16 nl    # CS_NearPlaneTileClassificationSingleRender_BoundsCheck_UseEarlyOut
+3932709b61f074d0 all16 nl    # CS_Tiling_Clear
+3e828912260f63e1 all16 n     # CS_MarkBoundaries
+3f2cbdc7d80ca3da all16 nl    # ptfx_CS_FetchWaterTintData
+407e2119439e40e1 all16 n     # CS_SoftwareClear
+422b8982321f5205 all16 n     # CS_InitDepthPyramid4x3
+42848ef43117d945 all16 nl    # CS_RefractionRayEstimation
+437234b98c5d2b7b all16 nl    # CS_WriteOutDeepOceanTexture
+44fdeb707f882b7d all16 n     # CS_PrefilterBoundaryColor
+497f59fd986aaebb all16 nl    # CS_LUT3DBlend4WithTonalAdjustments
+4996d173208d83eb all16 nl    # CS_AutofocusSceneDepthScanInitialReduction
+4a1a6cda9de2974b all16 nl    # CS_Primary_ShadeCopy
+4c0ac499ad613809 all16 nl    # CS_BakeLUT_2DBezier_3Segment_LinearShaper
+4ceef06fab7b49dc all16 nl    # CS_DensityShadowBlur_V
+4d8fa15cf978e8a9 all16 nl    # CS_RefractionRayEstimationBlur
+4e7bba07ffbe5625 all16 nl    # CS_InitFrameCompute
+50e8544533433879 all16 nl    # CS_ClearRayCounts
+52636be5e09ed998 all16 nl    # CS_ClearDecal
+52a86f2c41d1882b all16 n     # CS_MinMaxGenerateMipMaps
+5355f05a838bb7e0 all16 n     # CS_ApplyOceanDisplacement
+53bf43a0abccda0e all16 nl    # CS_DepthUpscale
+53e3931a17a13ac5 all16 nl    # CS_Transmittance
+559fb027c6d5b1db all16 nl    # CS_AlphaTransmissionDenoise
+565cc0b38920b229 all16 nl    # CS_2GBufFixupAndClearTemp
+570f1473f4641b30 all16 nl    # CS_ClearShaderBins
+5733ffae23e6ac61 all16 nl    # CS_RemapIndirectionMip
+5741294cf872ffb9 all16 n     # CS_ShadowRevealTilesInitial
+57618bcd8cc9101e all16 n     # CS_CombineVelocityTextures
+57b485c6089735fa all16 nl    # CS_PreSimBasic
+5964b734c70b91eb all16 nl    # CS_VarianceFilterAlpha
+5b2ce592c3a5dd09 all16 n     # CS_DensityShadowMapMips
+5bb23d336331db1d all16 nl    # CS_CopyWindFieldBeforeUpdateWithSmooth
+5e5d98e4ff3a7cf9 all16 nl    # CS_AddBroadcastAlignedOperation
+5ee34f7a7bdae85b all16 nl    # CS_GenerateBoundaryIndirectionPerCell
+61e54e90adccaf6a all16 nl    # CS_ComputeBlendshapeMappings
+6200a2bc2cf0e9e8 all16 nl    # CS_IrradianceCache_ClearShadingChangeSignals
+6336cb3769fc53d7 all16 nl    # CS_RainMap
+66d8f8f6a74feddb all16 nl    # CS_ScreenProbes_GenerateRayBins
+68029c67dca01425 all16 nl    # CS_GenerateDiffusionMask
+691c456b95e4519f all16 nl    # CS_UpscaleForRendering
+6a04b371a8e26853 all16 n     # CS_ZeroOperation
+6aa0d2e1c65940f3 all16 nl    # CS_TileClassificationDownsample3x3
+6b176df5514d9a3f all16 nl    # CS_SliceCopyTechnique
+6c4160eab4a573bb all16 nl    # CS_DecorationDilate
+6f3102255ddcda63 all16 nl    # CS_ClearMaterialTileCounter
+6fad2980c2774c90 all16 nl    # CS_UpdateHistory
+71883e40620a567a all16 nl    # CS_TemporalResolve2_Opaque_FrameStatistics
+731a39171b568298 all16 nl    # CS_IndirectApplyDiffusionInScattering_HeatHaze
+746fd4d8b0d88c3c all16 nl    # CS_CachePrevPosition
+754e38ca2378a43e all16 n     # CS_Texture2DMipmap4_RG
+76fdb58dbf701cbe all16 nl    # CS_ClearRayCounts
+78c04f8d197a2904 all16 nl    # CS_AmbientMapSkyClassified32
+7a38ed7f5205f384 all16 nl    # CS_GatherAlignedOperation
+7c90a988167650a1 all16 nl    # CS_ComputeDerivedLightClusters
+7cd148448c6f5f5e all16 n     # CS_ClearTileSingleRender
+7dfd9a07e164f011 all16 nl    # CS_PlaceAlignedTechnique
+7f0a02863046f2cf all16 nl    # CS_SurfaceWaveSimFilterX
+81e79f687ae84943 all16 nl    # CS_AmbientMapClassify16_32
+82849f7a614208eb all16 nl    # CS_DepthPyramid4
+8317f8682f5b541c all16 nl    # ptfx_CS_PreRenderBegin
+862232eb24a1ccfd all16 n     # CS_InitStateRT
+8673201660135e58 all16 nl    # CS_DeferredFallbacksWater_SkyProbe
+89106710b9d623ca all16 n     # CS_DensityShadowUpscale
+8a4336adc37735ab all16 nl    # CS_CopyTile2D_FromFallback
+918081d4df02c5bc all16 nl    # CS_SliceCopyAlignedTechnique
+91b10a73e48b2192 all16 n     # CS_ClearCulledMeshletOffsets
+93fb87bdc7295d2b all16 nl    # CS_IrradianceCache_PropagateProbeShadingSignal
+959a530059731c41 all16 n     # CS_LodBlend
+9809b8d965b04935 all16 nl    # CS_MinMax_Float_DualPlane_Parallel
+98fe5b1547cc06de all16 nl    # CS_Accumulate_VelXYZOnly
+9bdd33d77fb8ca0f all16 nl    # CS_AlphaTransmissionDepthTileGenerationMip25
+9ef9a9d818b27236 all16 nl    # CS_ResetTiles
+a06ef09446bd6e70 all16 nl    # CS_SiluOperation
+a133bf0a24aff410 all16 nl    # CS_BakeLUT_2DBezier_2Segment_LinearShaper
+a21771c118679418 all16 nl    # CS_GeneratePowerSpectrum
+a25ed0e3d4d521ba all16 nl    # CS_ProjectionIteration
+a2f1004f8d6d7aad all16 nl    # CS_MinMax_Float_SinglePlane_Parallel
+a3d1a26ad0c8c2cd all16 n     # CS_GeneratePrecisionVolume
+a521527aeaccfb0e all16 nl    # CS_ComputeDeepOceanGradients
+a7eeed0646be1ab7 all16 n     # CS_ResetTilesMask
+a83a0864ccef9b67 all16 nl    # CS_ResolveToGBufferTiled_2
+aa009d380ab56212 all16 n     # CS_DeformControlPointsCopyRegion
+aa1b3f9d32f16240 all16 n     # CS_FillTileSingleRender
+aaf7da7a94dc72a9 all16 n     # CS_GatherOperation
+ad20c49d82b0501b all16 nl    # CS_Primary_ClearShadingChangeSignals
+af702fa3ced4e6be all16 n     # CS_ScreenProbes_DownsampleDepthCoordMinMaxBuffer
+aff43dffcb37574e all16 nl    # CS_BatchReadback
+b6f96675c747d36a all16 n     # CS_CopyRenderTarget
+b7de1a805fbbac3c all16 nl    # CS_AccumulateLocalLightInscatteringVolume
+b83629b90cd2b7bc all16 nl    # CS_AllocBatchCSCullOutput
+bdf438d5731d36cc all16 nl    # CS_MinMax_Int_SinglePlane_Parallel
+bf111839da8168bc all16 nl    # CS_TransmissionVolumetrics_ClearTiles
+bf23e945a2c66115 all16 nl    # CS_SurfaceWaveSimFilterY
+c1488f485ad606fb all16 n     # CS_PackInstances
+c381deaed1adb29e all16 nl    # CS_BakeACESWithGamutCompressLUT_QuasiLogShaper
+c3ed1564a33b2649 all16 n     # CS_AutofocusSceneDepthScanFinalReduction
+cc6c9f45e334afb7 all16 nl    # CS_ClearShaderBinCoordCounts
+ce2378e5e8711aad all16 nl    # CS_GatherDiffusion
+ce684a9201818f3f all16 n     # CS_Emit_AppendClearCountBuffer
+cedbff472d562f54 all16 n     # CS_Texture2DMipmap1_RG
+cfd83392ec9ae408 all16 nl    # CS_Primary_GatherCopy
+d03e92d301ccb71e all16 n     # CS_Emit_AppendGenerateIndirectDispatchArgs
+d1644714f77a1cc1 all16 nl    # CS_IrradianceCache_RadianceCopy
+d240837d597ce9d1 all16 nl    # CS_ResolveToGBufferTiled_4
+d2f4f8e0e2610d8c all16 nl    # CS_RTDistantShadowCopyDepthHalfRes
+d4bc666022520dfd all16 nl    # CS_PlaceAddAlignedTechnique
+d511f57ab09c0a90 all16 n     # ClearHistogramDepthWeightedCS
+d59ced807b1bfc3b all16 nl    # CS_GenerateWeatheringIndirectArgs
+d6328cc01ebc6026 all16 n     # CS_FillTileSingleRender_BoundsCheck
+d650520811a54b13 all16 n     # CS_ClearTileSingleRender_BoundsCheck
+d6c823b136947b10 all16 nl    # CS_ResetWorkQueue
+dc20f390c4354fb4 all16 nl    # ptfx_CS_GenerateLightAtlasArguments
+dc33a831d92addd1 all16 n     # CS_DecorationCopy
+ddf81ba23838a36e all16 nl    # CS_RemapIndirectionMipZero
+dede4add85d1b300 all16 n     # CS_ClearEyeCapFlagBuffer
+df93b9fe80e2b9c2 all16 nl    # CS_ClearRayBins
+e07a678d3f79d4cd all16 n     # CS_IrradianceCache_RegisterAllocationRequests
+e11233923e92d901 all16 n     # CS_Texture2DMipmap1_RGBA
+e14f4a9c5aab3a3e all16 nl    # CS_ScanMip7
+e1efefa86dc88889 all16 nl    # CS_ComputeTimestep
+e24dff38794241ab all16 nl    # CS_AmbientMapSkyClassified16
+e4a4da9c0f4d810e all16 nl    # CS_AlphaTransmissionDepthTileMipDilate
+e4d850a7baf18270 all16 nl    # CS_PlaceTechnique
+e798cc38df9dabc0 all16 n     # CS_LightMapPropagate
+e8820cb254b5c681 all16 n     # CS_ConcatAlignedOperation
+eac3d51050d9cc0c all16 nl    # CS_ClearFogVolumeGridTexture
+eb109d093eb4ddbe all16 n     # CS_ConcatOperation
+ec4528c014a996ca all16 nl    # CS_ProcessFeedbackBuffer
+eccf008b413ba7b1 all16 nl    # CS_ClearIndirection
+ee153b918d4ef2c9 all16 nl    # CS_ExtractHeightAndVelXYZAndDivVel
+f11c3ddeaeb7d602 all16 n     # CS_ShadowRevealTiles
+f1bebc473f4923fc all16 nl    # CS_IntegrateDiffusion
+f1eff11f31566a6e all16 nl    # CS_GpuSorting_Sort
+f42a5dca3107b08e all16 nl    # CS_DensityShadowBlur_H
+f4ec8e2b4d2439f8 all16 n     # CS_ClearCloudPresenceTiles
+f76d0645aef65f3a all16 nl    # CS_LUT3DBlend4WithBaseLayer
+f9ed53343e371f47 all16 nl    # CS_ClearRayBins
+fa0c0819dc86ca60 all16 nl    # CS_PostProjection
+fea2b7d3f17b504f all16 nl    # CS_MaterialTiles
+
+# more16: the same, second round
+037ba4fa5aecbf89 more16 n    # CS_Gather_Classified_15
+0a4eca09cad151c0 more16 n    # CS_Gather_Classified_31
+0d6e8ac93ccea91b more16 n    # CS_GatherRaymarchedLocalLightsClassified6
+13f18b271bfdaca6 more16 n    # CS_GatherRaymarchedLocalLightsClassified28
+17e736204a05a105 more16 n    # CS_ScreenProbes_PrefilterRadianceMips
+1ac5f63486c4698b more16 n    # CS_GatherRaymarchedLocalLightsClassified30
+20ab5ea44cad8dca more16 n    # CS_GatherRaymarchedLocalLightsClassified3
+26cf79a814c4a7c8 more16 n    # CS_Gather_Classified_25
+2862e80ae0bfbd1f more16 n    # CS_Gather_Classified_5
+29dc558346584906 more16 n    # CS_GatherAndShadeAlpha_Fallback
+2c2075d881142585 more16 n    # CS_ApplyDiffusionInScattering_HeatHaze
+2d1a812e23c2b70f more16 n    # CS_GatherRaymarchedLocalLightsClassified11
+2dc1a06791036e46 more16 n    # CS_GatherRaymarchedLocalLightsClassified8
+407eca669212d400 more16 n    # CS_Emit_Dynamic_Model_AttachMesh
+4a88a9732b2f30c4 more16 n    # CS_GatherRaymarchedLocalLightsClassified10
+4c9cd93d98b9347f more16 n    # CS_GatherRaymarchedLocalLightsClassified15
+4fed4bf6248dbea2 more16 n    # CS_GatherRaymarchedLocalLightsClassified29
+542917a7b1af4dcd more16 n    # CS_GatherRaymarchedLocalLightsClassified21
+57f1b81de55c2842 more16 n    # CS_Emit_Dynamic_Model_EdgeHashGrid
+5b919f378a79b1a1 more16 n    # CS_GatherRaymarchedLocalLightsClassified19
+5d31643ffcd84085 more16 n    # CS_Gather_Classified_27
+5e197ce95da2d6ad more16 n    # CS_GatherRaymarchedLocalLightsClassified22
+5e3dd99e0f067aee more16 n    # CS_Emit_Dynamic_Model_AttachMesh_Skinned
+5ed77e9e8f084dea more16 n    # CS_Primary_PrefilterAndIntegrateIrradianceSH
+6529806404cec985 more16 n    # CS_SceneColorTemporalResolveDualOutput
+6697dff15287e544 more16 n    # CS_GatherRaymarchedLocalLightsClassified16
+7398df71d31fc190 more16 n    # CS_GatherRaymarchedLocalLightsClassified4
+756fa3f4e4b4e935 more16 n    # CS_Gather_Classified_29
+782e8e19cfa21ce1 more16 n    # CS_GatherRaymarchedLocalLightsClassified12
+7842e2ce8ccd9280 more16 n    # CS_EmitCounts_Dynamic_Triangle
+7a071f906f98311b more16 n    # CS_GatherRaymarchedLocalLightsClassified20
+8a7b68076089f7a8 more16 n    # CS_Gather_Classified_17
+8d0899ce5fcf72a7 more16 n    # CS_GatherRaymarchedLocalLightsClassified9
+90f66a7ce8cd6085 more16 n    # CS_Gather_Classified_7
+919bafe017d59512 more16 n    # CS_Gather_Classified_11
+95233550c259a69e more16 n    # CS_GatherRaymarchedLocalLightsClassified31
+962a7cfc5520cf4f more16 n    # CS_GatherRaymarchedLocalLightsClassified7
+9662515112a3f961 more16 n    # CS_Emit_Static_Model
+9c15f00bc28065f6 more16 n    # CS_GatherRaymarchedLocalLightsClassified0
+9c6637ef8c1f1d96 more16 n    # CS_Gather_Classified_13
+a76402b7158613cf more16 n    # CS_Gather_Classified_23
+a929109552ce1e84 more16 n    # CS_WaterTransmittanceOpticalDepthProcessing
+a9983f75e1e974a1 more16 n    # CS_GatherRaymarchedLocalLightsClassified14
+ab8bd5a9904baf76 more16 n    # CS_GatherRaymarchedLocalLightsClassified2
+ae0deeafe219c15c more16 n    # CS_Emit_Dynamic_Model_Skinned
+b461734931c923ed more16 n    # CS_GatherRaymarchedLocalLightsClassified18
+b90ad53ea8b086b0 more16 n    # CS_GatherRaymarchedLocalLightsClassified26
+bba90b2f0ff2eada more16 n    # CS_Gather_Classified_9
+c5c4a7e31b5aa399 more16 n    # CS_GatherRaymarchedLocalLightsClassified27
+d1934235b4c1a802 more16 n    # CS_GatherRaymarchedLocalLightsClassified17
+dafaedf3b3cf3c09 more16 n    # CS_GatherRaymarchedLocalLightsClassified1
+db18772fff8e2c62 more16 n    # CS_Gather_Classified_21
+e510f34f4e2abadb more16 n    # CS_GatherRaymarchedLocalLightsClassified23
+fb251bdc3c450bd3 more16 n    # CS_GatherRaymarchedLocalLightsClassified25
+
+# sound: sound numbers (0.5 to 12% fewer instructions, each timed quicker)
+00167d58cc5a78d7 sound ws    # CS_CopyLatestWindFieldForRenderingWithSmooth
+07f451a14b13fecb sound ns    # CS_ComputeMinMax
+0fc1b11eb36efdb2 sound ws    # CS_CopyWindFieldToCpuReadableResource
+117143a278e9a631 sound ws    # CS_ScreenSpaceBentConesCheckerboard
+24f989b98dcb03f0 sound ws    # CS_PedStandardSkinning_5
+26b8bbb2e7ae4dc6 sound ws    # CS_SkyView
+2c21eabe9e9c0bd4 sound ws    # CS_AdvectFromParentStep
+348e1e8c414c7eca sound ns    # CS_SkyMain
+36e010b53acffd77 sound ws    # CS_PedStandardSkinning_11
+3811b0734e389cd6 sound ns    # CS_ScreenSpaceBentCones_DisocclusionDilate
+39f0e9aeb156a61c sound ws    # CS_ScreenProbes_ActivateRays
+3d002bca51069e01 sound ns    # CS_AlphaTransmissionBlurGaussianX
+488b12f581b37bfc sound ns    # CS_Disocclusion
+512416d975ace48b sound ws    # CS_PedStandardSkinning_8
+51e19585b4753814 sound ns    # CS_MotionBlurDownSampleWithVBD
+5d113aa6830760b6 sound ns    # CS_ClassifyWeatheringTiles
+5fae02b711504eee sound ws    # CS_LightMap_NoAmbient
+6a62009bc6a4146e sound ws    # LightMixOutputCS_Scene_Emitters
+6bb493a39685ddcc sound ws    # CS_ScreenProbes_Inject
+78f54f95839e3adf sound ws    # CS_BloomDownsampleKarisTAAHistory
+7d165f4398252728 sound ns    # CS_MarkBoundariesLate
+7ddd1b511732d145 sound ns    # CS_WorldSpaceFogVolumeClusters
+7ec32976ba4a1227 sound ns    # CS_SkyRadianceCache_Camera_BlurAndApply
+84cab312955c0693 sound ws    # CS_BloomDownsampleKarisWithOpticalMask
+8b9483919d8d5e99 sound ws    # CS_CloudMultiScatteringCache
+8cb27ccf2d50c606 sound ws    # CS_ScreenProbes_RadianceSpatialFilter
+93cbd0fbe56c13e3 sound ws    # CS_BloomDownsampleKaris
+a1d865bdfb3559eb sound ws    # CS_PedStandardSkinning_3
+a4b6503d37087340 sound ns    # CS_AerialPerspectiveVolumes
+a64f464c720ebaed sound ns    # CS_CloudMultiScatteringCache_TimeSliced
+ab619d0b7b7684d2 sound ws    # LightMixOutputCS_Scene_Lights
+af2fa61072fabb44 sound ws    # CS_PedStandardSkinning_10
+b0095eb50222e808 sound ws    # ColorDownsampleCS
+bc6ca78d5425c179 sound ns    # CS_Gather_Classified_1
+be54fcb6ed84d9d6 sound ws    # CS_UpdateDynamicFoam
+bf59ac28a62312e6 sound ns    # CS_SkyRadianceCache_Camera_Reconstruct
+c89f7bd38af4f529 sound ns    # CS_SceneColorTemporalResolveDualOutputDOFAware
+cf7a9d328289d2a8 sound ws    # CS_SkyRadianceCache_Camera_Gather
+d894b34b80070ea1 sound ns    # CS_SurfaceWaveSimUpdate
+e10bafd88a7467ad sound ns    # CS_ProcessScatteringVolume
+e622b718b6d9b057 sound ws    # ComputeAverageDepthWeightedLuminanceFromHistogramCS
+e6d8226a6870f577 sound ns    # CS_CacheScreenSpaceRadiance
+ebe4e53f031f5249 sound ws    # CS_PedStandardSkinning_9
+f0c91b4d2578f5bf sound ns    # CS_GenerateMaterialMasks
+f753697c1c03772b sound ns    # CS_AlphaTransmissionBlurGaussianY
+f7f9f22551967b84 sound ws    # CS_LightMap
+fd3c748e840337a9 sound ns    # CS_DensityMap
+
+# Not shown to give the same yet (made-up data gave them nothing to do). To try them, take the # away and set the flag tryall16.
+# 06796b9a23b4a7b1 tryall16 n
+# 068c90badc86f1fd tryall16 nl
+# 0e90505eff274aa4 tryall16 nl
+# 0ea6fac38d096770 tryall16 nl
+# 119ee96f602f1668 tryall16 nl
+# 1ca2cb0b96ae8daf tryall16 nl
+# 214cae4f6e1ef745 tryall16 nl
+# 29cb081b31c4db70 tryall16 nl
+# 2cfa4a6ad9ef005a tryall16 nl
+# 3a56bc8c4389a473 tryall16 n
+# 3a3c2b3f2364d207 tryall16 nl
+# 3c196d81eca7ff15 tryall16 nl
+# 3d65925d7cd4a39a tryall16 nl
+# 4c97c2ac777ebc3c tryall16 n
+# 4e5d5eee2aaffd68 tryall16 nl
+# 5e7cd6d3557a6c35 tryall16 nl
+# 68c2568ad0d4f2eb tryall16 nl
+# 89d08e561897d4e5 tryall16 nl
+# 8dbbdc8470b9ab03 tryall16 nl
+# 92c12c7a7d607a9a tryall16 nl
+# 9ba86fa7dcb9f314 tryall16 nl
+# a14c1da4be7b9837 tryall16 nl
+# acf14a70f37fb012 tryall16 nl
+# b233a46eb9e0afed tryall16 nl
+# b2efa9e53e9aa087 tryall16 nl
+# c7d7a6283fad3cd6 tryall16 nl
+# e4a7e088c7780ce8 tryall16 nl
+# e75ab410050ae3e0 tryall16 nl
+# f0aa2b1e79275592 tryall16 nl
+# f79824724d8e2daf tryall16 nl
+# fdd56d97a806bcca tryall16 nl

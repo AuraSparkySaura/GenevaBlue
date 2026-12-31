@@ -1,0 +1,7 @@
+# Text files are stored with LF and checked out as the platform likes.
+* text=auto
+
+# The shader cache is keyed on the bytes of these files: they are CRLF on every computer, so that the same source gives the same key
+# everywhere.
+larp/crates/larp-shader/src/** text eol=crlf
+larp/crates/larp-gpu/src/shader_cache.rs text eol=crlf

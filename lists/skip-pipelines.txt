@@ -1,0 +1,7 @@
+# Pipelines that are never made (skip_pipelines): the digest of the pipeline, its program, why. (Intel's driver 32.0.101.9261.)
+# The digest covers the translated code. The first two lines name an earlier translation of their programs; today's are made and run (27 December
+# 2026: under a minute each, 7.6 GB of memory stayed free). They stay here in case that code comes back.
+5a99883edbad467478883ff1be63d692 [compute 5dc3b25986622949] one dispatch took 0.5 to 2.6 s and the card was lost in it
+d13ce013715e1c3d5ff44b0db47304b6 [compute be14e72d86362031] irradiance cache, second bounce: takes over 13 GB to build
+7a5cf427917a9f8d7860a47e9cd75001 [compute 0a5ecfee6b79e13b] shadow masks, hair only: takes over 18 GB to build
+fc96d432ec9ea12f92215ef70ecfb07c [compute 888af37a584acf98] shadow masks, hair only, screen space: left out with the one above

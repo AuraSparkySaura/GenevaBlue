@@ -1,0 +1,4 @@
+# Trial flags on, or with a minus in front off, while the program runs (flags_live): read again within a second of saving.
+# checks_off: once a place has settled, indirect work runs without the check of its numbers, but for two programs and for
+# numbers that can pass the limit. On a card that is not Intel's put # before it.
+checks_off

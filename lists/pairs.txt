@@ -1,0 +1,11 @@
+# Programs run in two frames of every six (pair_shaders), a group while its flag pair_<name> is on: light that changes slowly. No ray
+# finds anything in this version, so the probes hold the sky's light and little else. at<n>: the frame of the six the group begins with.
+# Not in the list: a64f464c720ebaed (clouds, a slice a frame: in two frames of six some slices would never come).
+# world probes and the irradiance cache (not the ones of see-through surfaces, which follow the frame's own surfaces); on (pair_probes)
+at0 probes
+da2fdff4709c3189 14264103296aa43a 75b2d419d73bf6e6 715da27a0501263f dd300c5b7ad5fad2 321cc098721d9ca3 e947e7be26d05c57 8463df89f38deca1 3592426e3e9142d8 fb351395fc26d2d8 0b66319d2ec8ee68 cfd83392ec9ae408 2fe078146e7045ff 4a1a6cda9de2974b ba8d7e9186d13c60 ad20c49d82b0501b 76c35de1c2444e67 3506a565e0d3a428 68c2568ad0d4f2eb 1b6fe0fd2e81c2dc 27eda70a9b51b1b7 5ed77e9e8f084dea
+ba4e20a2fd348338 4fcf26015f70eecf e07a678d3f79d4cd 7f29f243f0128590 5ff1c28eb25904c0 00e6aef268b1ef81 29cb081b31c4db70 3ead96ab96fd6411 e127e3469993ae80 c519f7a7946e3702 b58eb3ca6ee46427 efc24eb5fd16cf7a 52e4d3db5aca7758 a53a7977fe762268 655606bde02cfb00 d1644714f77a1cc1 5a51983c7d66607b 0a5d4f9047b3dce4 6200a2bc2cf0e9e8 93fb87bdc7295d2b 3a3c2b3f2364d207 ca7946cd9fb13845 24da8a76ee9d2bda b2efa9e53e9aa087 a119712dc08b0171 f607780aa8e502d0 b1317a69b11072be
+# sky tables, the reflection map of the sky, clouds and their shadow; off (pair_sky)
+at3 sky
+53e3931a17a13ac5 545138fdb1d94e1b 26b8bbb2e7ae4dc6 81e79f687ae84943 6b48bef1005f4f2f e24dff38794241ab 78c04f8d197a2904 98888f39b68dbfde 5fae02b711504eee f7f9f22551967b84 e798cc38df9dabc0
+1f69e52b2cb228b9 0908c3a85098c08c ef05293f6107fc99 5b2ce592c3a5dd09 4ceef06fab7b49dc f42a5dca3107b08e 89106710b9d623ca 9938c251a313fe28 e3d5f313df8f0bd0

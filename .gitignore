@@ -1,0 +1,49 @@
+# Build outputs
+target/
+dist/
+runtimes/
+*.pdb
+*.cso
+
+# No files of any title, ever
+*.exe
+*.dll
+*.dxil
+*.cdxil
+# (but the layer's own small programs, compiled from the .hlsl beside them and built into the program)
+!larp/crates/larp-gpu/src/**/*.dxil
+*.rpf
+
+# What a run writes: logs, reports, caches, saves, memory pictures
+/cache/
+/data/
+/reports/
+/app/
+report-*.zip
+geneva-*.zip
+SHA256SUMS.txt
+*.log
+*.dmp
+*.mdmp
+memory.csv
+computer.txt
+game-path.txt
+
+# Nobody's keys, tokens and passwords, and nobody's editor
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*token*.txt
+*secret*
+*password*
+id_rsa*
+id_ed25519*
+.netrc
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini

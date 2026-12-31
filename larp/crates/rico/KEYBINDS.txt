@@ -1,0 +1,80 @@
+geneva: keyboard and mouse. The scheme is RICO, by the PengVin project. An Xbox pad works alongside: prompts follow the one used last.
+Mouse tuning: lists\mouse-tune.txt (read again while playing).
+
+Each key does only what is listed for it: the game picks the right one by the situation
+(F pushes someone next to you, taunts while you hold right click on them, and punches in a fight).
+
+MOUSE
+  Left click        Attack / fire, kick someone on the ground, grapple | Zoom at a ZOOM prompt | Map: set waypoint
+  Right click       Aim / lock on (hold)
+  Middle click      Focus mode | Map: point of interest
+  Mouse wheel       Next / previous weapon; on the weapon wheel, up = next gun in the slot | Binoculars / scope: zoom (up = in)
+  Mouse move        Camera; picks the weapon wheel slot while it is open (clicks do nothing there)
+
+MOVEMENT
+  W A S D           Move (and drive / steer)
+
+FLYING (these keys are geneva's own choice)
+  Plane             W nose up, S nose down, A and D roll, Shift more throttle, Ctrl less, Z and C turn
+  Helicopter        W climbs, S goes down, A and D lean, Ctrl nose down (forward), Shift nose up, Z and C turn
+  F7                Gives the four keys W, S, Shift and Ctrl the other meaning, for what you sit in; again: back
+
+KEYS
+  Space             Jump | Surface (swimming) | Context action | Block (hold) / dodge (tap) in a fight | Extra lock-on option 3 | Handbrake (vehicle) | Vehicle jump | Bike jump | Deploy parachute | Menus: extra option
+  Shift             Run / sprint | Plane: more throttle | Helicopter: nose up | Boost (vehicle) | Pedal faster (bike) | Shop: change currency (hold)
+  Ctrl              Crouch / stealth | Plane: less throttle | Helicopter: nose down | Dive (swimming) | Duck (vehicle)
+  Alt               Hold: the panel with the other character
+  T                 With Alt held: switch to the character shown
+  1 2 3 4           On foot, hold: weapon wheel, starting on the top / upper right / upper left / lower left slot
+  Tab               Holster / unholster (tap) | Holster (vehicle) | Weapon wheel (hold) | Weapon wheel: keep open | Quick equip (tap)
+  CapsLock          Focus mode | Undock a boat
+  Q                 Enter / exit cover | Radio wheel: previous station | Menus: previous tab
+  E                 Enter vehicle / interact | Exit vehicle | Grapple (unarmed, no gun out) | Grapple | Rob (locked on) | Shop: buy | Item wheel: use item | Sit (hold) | Radio wheel: next station | Menus: next tab
+  R                 Take / carry | Pick up | Loot | Drop carried item | Block (hold) / dodge (tap) in a fight | Greet / defuse (locked on) | Greet | Reload | Reload (vehicle) | Shop: sell | Weapon wheel: next tab | Radio wheel: turn on / off
+  F                 Context action 2 | Push someone (out of a fight) | Punch / melee attack | Attack while grappling | Antagonise / threaten (locked on) | Vehicle melee (door hit) | Shop: special | Menus: extra option 2
+  G                 Extra lock-on option 1 | Horn | Radio wheel: volume
+  H                 Extra lock-on option 2 | Taunt emote | Change seat
+  Z                 Plane: yaw left | Show info / map overview | Radar mode | Menus: previous secondary tab
+  X                 Swap camera shoulder | Car radio: on / off (tap), radio wheel (hold) | Menus: next secondary tab
+  C                 Look behind | Cinematic camera, and its next shot | Plane: yaw right
+  V                 Cycle camera | Focus camera | Binoculars: scan | House radio
+  B                 Switch firing mode | Toggle weapon scope | Shop: pay bounty | Phone (and accept a call)
+  N                 Emote wheel
+  M                 Open map | Map: close
+  I                 Quick use item
+  U                 Lock-on: target info / track
+  O                 Headlights
+  Y                 Roof
+  J                 Left indicator
+  K                 Right indicator
+  P                 Pause menu
+  Home              Photo mode
+  F1                Interact with feed message
+  F9                Drop weapon (not on the weapon wheel: there it is Backspace, where its DROP is white)
+  F10               Drop ammo
+  Enter             Menus: accept | Skip cutscene | Minigame action | Phone: accept call
+  Backspace         Menus / phone: back | Weapon wheel: drop | Phone: decline / hang up | Quit minigame | Release (grapple / carry)
+  Comma             Previous radio station
+  Period            Next radio station
+  Minus             Previous radio track
+  Equals            Next radio track
+  Page Up / Down    Track, while the radio wheel is open
+
+GENEVA'S OWN KEYS (kept until you close the title; settings.ini has the lasting ones)
+  F2 / F3           Light in rooms: less / more
+  F4                Pictures between the title's own (Intel's frame generation): 2x, 3x, 4x, off
+  F5                The darkened rim of the picture: the next way
+  F6                Lets the mouse go, or takes it again
+  F7                On foot and in cars: size of the picture inside: 960x544, 832x464, 720x400 (quicker, less sharp)
+  F11               A panel with the numbers of this moment
+  F12               The title's settings (for lasting ones write a line picture.<option> = <value> into settings.ini)
+
+MENUS (also)
+  Arrow keys        Move in menus (Up also opens the phone)
+  Esc               Pause menu (in play) | Menus, map and phone: back / close | Phone: decline / hang up
+  Number pad 8 4 5 6  Right stick (8 up, 5 or 2 down, 4 left, 6 right), everywhere: wheels, menus, hotwiring. NumLock on.
+
+HOTWIRING A CAR
+  Mouse             Right side: turns the wire around the dial (move it in a circle)
+  W (tap)           Left side: each tap turns the wire further around; it slides back when you stop
+                    (tap speed: minigame_tap_step / minigame_tap_fall in lists\mouse-tune.txt)

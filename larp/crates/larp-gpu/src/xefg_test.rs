@@ -1,0 +1,251 @@
+//! XeSS frame generation on this machine's card, through the layer's own present (geneva, 31 Dec 2026).
+use super::*;
+use std::sync::Arc;
+use windows::Win32::Foundation::RECT;
+
+#[test]
+fn the_key_goes_round() {
+    let mut each = 1;
+    let seen = [(); 4].map(|()| {
+        each = after(each);
+        name(each)
+    });
+    assert_eq!(seen, ["3x", "4x", "off", "2x"]);
+}
+
+/// The log's lines on the test's output.
+struct Lines;
+
+impl tracing::Subscriber for Lines {
+    fn enabled(&self, m: &tracing::Metadata<'_>) -> bool {
+        *m.level() <= tracing::Level::INFO
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        struct Said(String);
+        impl tracing::field::Visit for Said {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                use std::fmt::Write;
+                let _ = if field.name() == "message" { write!(self.0, " {value:?}") } else { write!(self.0, " {}={value:?}", field.name()) };
+            }
+        }
+        let mut said = Said(String::new());
+        event.record(&mut said);
+        larp_core::outln!("{} {}:{}", event.metadata().level(), event.metadata().target(), said.0);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// Opens a window for some seconds. By itself: `LARP_XESS_PATH=<folder> .. xefg_test --include-ignored --nocapture`; with
+/// `LARP_TEST_CHECKER=1` under Direct3D's checker; with `LARP_XEFG_SHOT=<file.bmp>` a picture of the window with nothing but
+/// made-up pictures in it.
+#[test]
+#[ignore = "opens a window; needs LARP_XESS_PATH"]
+fn pictures_are_made_up_between_presents() {
+    let env = |name: &str| std::env::var(name).ok();
+    let checked = env("LARP_TEST_CHECKER").is_some();
+    let _ = tracing::subscriber::set_global_default(Lines);
+    larp_core::config::install(larp_core::config::Profile {
+        xess_path: Some(env("LARP_XESS_PATH").expect("LARP_XESS_PATH").into()),
+        present_size: Some("window".into()),
+        one_list: Some(true),
+        last_smooth: Some(0.75),
+        last_sharp: Some(0.9),
+        no_tearing: Some(true),
+        d3d12_debug: Some(checked),
+        ..Default::default()
+    })
+    .expect("alone in its process");
+    crate::dlssfg::ask_generator(Some(3));
+    crate::dlssfg::ask(1);
+    let host = crate::host::host().expect("graphics device");
+    let device = &host.device;
+    let rgba = DXGI_FORMAT_R8G8B8A8_UNORM;
+    let texture = |[w, h]: [u32; 2], format, flags, state| {
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: u64::from(w),
+            Height: h,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: format,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Flags: flags,
+            ..Default::default()
+        };
+        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+        let mut made: Option<ID3D12Resource> = None;
+        // SAFETY: a plain creation.
+        unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made) }.unwrap();
+        made.unwrap()
+    };
+    let (target, common, rest) = (D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COMMON, crate::dlssfg::FOR_INTEL_REST);
+    let (small, drawn, large) = ([960, 544], [1920, 1080], [3840, 2160]);
+    let scene = texture(drawn, rgba, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, common);
+    let letters = texture(large, rgba, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, common);
+    // (The title's own kind of depth: with a stencil.)
+    let written = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    let depth = texture(small, DXGI_FORMAT_R32G8X24_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, written);
+    let motion = texture(small, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, target);
+    let queue = host.drawing_queue();
+    let lists: Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList)> = (0..8)
+        .map(|_| {
+            // SAFETY: plain creations.
+            unsafe {
+                let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).unwrap();
+                let list: ID3D12GraphicsCommandList =
+                    device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).unwrap();
+                list.Close().unwrap();
+                (allocator, list)
+            }
+        })
+        .collect();
+    // SAFETY: a plain creation.
+    let fence: ID3D12Fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.unwrap();
+    // The title's picture: bars that all go 16 pixels to the right a frame; its interface: a white box, a half dark one.
+    let draw = |frame: u64| {
+        let (allocator, list) = &lists[frame as usize % lists.len()];
+        // SAFETY: a list whose last run is waited for, live textures in the states every list here leaves them in.
+        unsafe {
+            if frame > 8 {
+                let run = fence.GetCompletedValue();
+                if run < frame - 8 {
+                    fence.SetEventOnCompletion(frame - 8, windows::Win32::Foundation::HANDLE::default()).unwrap();
+                }
+            }
+            allocator.Reset().unwrap();
+            list.Reset(allocator, None).unwrap();
+            list.ResourceBarrier(&[transition(&scene, common, target)]);
+            let view = host.rtv(0, Some(&scene), None);
+            list.ClearRenderTargetView(view, &[0.25, 0.3, 0.35, 1.0], None);
+            let bars: Vec<RECT> = (0..12)
+                .map(|i| (i * 160 + frame as i32 * 16) % 1920)
+                .map(|x| RECT { left: x, top: 0, right: (x + 60).min(1920), bottom: 1080 })
+                .collect();
+            list.ClearRenderTargetView(view, &[0.8, 0.5, 0.2, 1.0], Some(&bars));
+            list.ResourceBarrier(&[transition(&scene, target, common)]);
+            if frame == 1 {
+                list.ResourceBarrier(&[transition(&letters, common, target)]);
+                let view = host.rtv(0, Some(&letters), None);
+                list.ClearRenderTargetView(view, &[0.0; 4], None);
+                list.ClearRenderTargetView(view, &[1.0; 4], Some(&[RECT { left: 300, top: 300, right: 1300, bottom: 420 }]));
+                list.ClearRenderTargetView(view, &[0.0, 0.0, 0.0, 0.5], Some(&[RECT { left: 300, top: 900, right: 1300, bottom: 1500 }]));
+                list.ResourceBarrier(&[transition(&letters, target, common)]);
+                // (From this picture to the one before: 8 of its own pixels to the left.)
+                list.ClearRenderTargetView(host.rtv(0, Some(&motion), None), &[-8.0, 0.0, 0.0, 0.0], None);
+                let of = D3D12_DEPTH_STENCIL_VIEW_DESC {
+                    Format: DXGI_FORMAT_D32_FLOAT_S8X24_UINT,
+                    ViewDimension: D3D12_DSV_DIMENSION_TEXTURE2D,
+                    ..Default::default()
+                };
+                list.ClearDepthStencilView(host.dsv(&depth, Some(&of)), D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, 0.01, 0, None);
+                list.ResourceBarrier(&[transition(&motion, target, rest), transition(&depth, written, rest)]);
+            }
+            list.Close().unwrap();
+            queue.ExecuteCommandLists(&[Some(list.cast::<ID3D12CommandList>().unwrap())]);
+            queue.Signal(&fence, frame).unwrap();
+        }
+    };
+    let shown = crate::resource::HostTexture::displayed(scene.clone());
+    let over = [Arc::new(crate::resource::HostTexture::displayed(letters.clone()))];
+    let mut frame = 0u64;
+    let mut run = |what: &str, frames: u32, inputs: bool| {
+        if let Some(made) = held().as_mut() {
+            made.tally = Tally::new();
+        }
+        for _ in 0..frames {
+            frame += 1;
+            draw(frame);
+            if inputs {
+                crate::dlssfg::pretend(&depth, &motion, small, frame == 1);
+            }
+            assert!(host.present(&shown, &over, frame).is_some(), "{what}: not presented");
+            std::thread::sleep(Duration::from_millis(if checked { 30 } else { 15 }));
+        }
+        let held = held();
+        let t = &held.as_ref().expect("Intel's swap chain").tally;
+        larp_core::outln!("{what}: {} presents, {} named, {} shown, said {:?}, now {}, interface {:?}", t.presents, t.named, t.shown, t.said, now(),
+            held.as_ref().unwrap().interface.as_ref().map(|i| i.1));
+        (t.presents, t.named, t.shown)
+    };
+    // (The chain is made at the first, which can take so long that the line of five seconds is due right behind it.)
+    run("the start", 1, true);
+    let (_, named, count) = run("2x", 60, true);
+    assert_eq!(named, 60);
+    assert!(count >= 2 * 60 - 3, "2x: {count} shown of 60");
+    if let Some(path) = env("LARP_XEFG_SHOT") {
+        // SAFETY: the library's context; 0: nothing but made-up pictures.
+        held().as_mut().map(|m| unsafe { (m.api.debug)(m.context, 0, 1, std::ptr::null_mut()) });
+        run("made-up pictures alone", 30, true);
+        grab(&path);
+        held().as_mut().map(|m| unsafe { (m.api.debug)(m.context, 0, 0, std::ptr::null_mut()) });
+    }
+    crate::dlssfg::ask(0);
+    let (presents, named, count) = run("off", 20, true);
+    assert_eq!((named, count), (0, presents));
+    crate::dlssfg::ask(3);
+    let (.., count) = run("4x", 30, true);
+    assert!(count >= 4 * 30 - 8, "4x: {count} shown of 30");
+    crate::dlssfg::ask(1);
+    let (presents, named, count) = run("without inputs", 12, false);
+    assert_eq!((named, count), (0, presents));
+    let (.., count) = run("with them again", 30, true);
+    assert!(count >= 2 * 30 - 3, "again: {count} shown of 30");
+    // Another size of the window: the buffers are made again after ten presents.
+    let hwnd = crate::host::window_shown_in();
+    for size in [[1500, 900], [1100, 700]] {
+        use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos};
+        // SAFETY: our window.
+        unsafe { SetWindowPos(hwnd, None, 0, 0, size[0], size[1], SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+        let (_, named, count) = run("another size", 50, true);
+        assert!(named == 50 && count >= 2 * 50 - 6, "another size: {named} named, {count} shown of 50");
+    }
+    // SAFETY: a plain query.
+    unsafe { device.GetDeviceRemovedReason() }.expect("the device is there");
+    std::thread::sleep(Duration::from_millis(300));
+}
+
+/// What the screen shows of the window, as a .bmp.
+fn grab(path: &str) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+    let hwnd = crate::host::window_shown_in();
+    // SAFETY: plain drawing calls with objects made and let go here.
+    unsafe {
+        let (mut r, mut at) = (RECT::default(), POINT::default());
+        GetClientRect(hwnd, &mut r).unwrap();
+        let _ = ClientToScreen(hwnd, &mut at);
+        let (w, h) = (r.right, r.bottom);
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(dc, bitmap.into());
+        BitBlt(dc, 0, 0, w, h, Some(screen), at.x, at.y, SRCCOPY).unwrap();
+        let header = BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() };
+        let mut info = BITMAPINFO { bmiHeader: header, ..Default::default() };
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+        SelectObject(dc, old);
+        GetDIBits(dc, bitmap, 0, h as u32, Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        let mut out = b"BM".to_vec();
+        out.extend((54 + pixels.len() as u32).to_le_bytes());
+        out.extend([0u8; 4]);
+        out.extend(54u32.to_le_bytes());
+        out.extend(40u32.to_le_bytes());
+        out.extend(w.to_le_bytes());
+        out.extend((-h).to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(32u16.to_le_bytes());
+        out.extend([0u8; 24]);
+        out.extend(pixels);
+        std::fs::write(path, out).unwrap();
+    }
+}

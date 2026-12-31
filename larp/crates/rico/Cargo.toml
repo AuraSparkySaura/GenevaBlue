@@ -1,0 +1,27 @@
+[package]
+name = "rico"
+description = "RICO (Responsive Input Controls Overhaul) of the PengVIn project, GPL-3.0-or-later: keyboard and mouse for the title (bindings, input events, mouse turn, key-cap prompts), working on the title's own memory and code. Brought over with Windows stand-ins for its host (src/host.rs)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tracing.workspace = true
+thiserror.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+diagnostics = []
+
+[lints]
+workspace = true

@@ -1,0 +1,768 @@
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	0
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	3
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	6
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	9
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	12
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	15
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	18
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	21
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	24
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	27
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	30
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	33
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	36
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	39
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	42
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	45
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	48
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	51
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	54
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	57
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	60
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	63
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	66
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	69
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	72
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	75
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	78
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	81
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	84
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	87
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	90
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	93
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	96
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	99
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	102
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	105
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	108
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	111
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	114
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	117
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	120
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	123
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	126
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	129
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	132
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	135
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	138
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	141
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	144
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	147
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	150
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	153
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	156
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	159
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	162
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	165
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	168
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	171
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	174
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	177
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	180
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	183
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	186
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
+ResourceBarrier	0:64>8:4294967295	0:UAV
+SetDescriptorHeaps	views
+SetComputeRootSignature	fog
+SetComputeRoot32BitConstants	0	20	0
+SetComputeRootDescriptorTable	1	189
+SetComputeRootUnorderedAccessView	2	sky
+SetPipelineState	look
+Dispatch	1	1	1
+ResourceBarrier	0:UAV
+SetPipelineState	lay
+Dispatch	60	34	1
+ResourceBarrier	0:8>64:4294967295
