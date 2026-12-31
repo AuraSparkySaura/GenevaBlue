@@ -44,6 +44,7 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 |---|---|
 | It says that too little memory is free | Close the browser. `play.cmd anyway` starts all the same |
 | It closes while it makes shaders | Start it again: it goes on where it was. If memory ran out, set `pipeline_workers = 2` |
+| A launcher says that a DLL or the Visual C++ runtime is missing (0xC0000135), and it is installed | Look at the last line of its details. If it names `game_scarlett_master.exe`, the launcher starts the title itself in place of geneva: set the executable to `app\geneva.exe` ([With a launcher](#with-a-launcher)) |
 | "device removed" or 0x887A0006: Windows took the card away | One change at a time: put `#` before `checks_off` in `lists\live.txt`, then `list_cut = 128`, then `compute_queue = 0` |
 | The picture lags or tears in fast turns | That is frame generation. F4 switches it off |
 | It hangs | End geneva in the Task Manager. The log is packed all the same |
@@ -63,7 +64,17 @@ The settings are in `settings.ini`, each group with its reason. A key may stand 
 
 It looks for the title in the folder the launcher names (`VICTORY_GAME_DIR`), then in `game-path.txt` and in the folders `game` and `..\game`; if it is nowhere, a window asks once. `VICTORY_DATA_DIR` and `VICTORY_CACHE_DIR` move the saves and the cache.
 
-This was written after the launchers' own code and **not tried with any of them yet**. A launcher that empties the program's folder at an update also empties the cache and the saves in it, unless it gives folders of its own. If one does not work, use `play.cmd` and tell us.
+**ViceLauncher works** (tried with 3.1.2). On its Ports page press + (Add a runner) and fill in:
+
+| Field | What to type |
+|---|---|
+| Name | `GenevaBlue` |
+| Repository | `AuraSparkySaura/GenevaBlue` |
+| Executable | `app\geneva.exe`, exactly like that. It is the program Windows starts, and it opens the title for you. Not `game_scarlett_master.exe`: that is the title itself, made for the console, and Windows cannot start it |
+
+Then press Install, and Play. The launcher wants to know where the title is as well: that goes into its settings, as the folder with `game_scarlett_master.exe` in it.
+
+The other launchers are not tried yet. A launcher that empties the program's folder at an update also empties the cache and the saves in it, unless it gives folders of its own. If one does not work, use `play.cmd` and tell us.
 
 ## The first start, and the shaders
 
