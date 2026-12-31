@@ -12,11 +12,7 @@ fn resolve(cli: &mut Cli) -> Result<Profile> {
     // Without `--config` whatever asks the card or the cache goes by the settings beside the program, where
     // there are any: started with none at all, a card would be driven without what keeps it from hanging, and
     // what is compiled ahead would lie where no run looks.
-    let only_reads = matches!(
-        cli.command,
-        Some(Command::Inspect { .. } | Command::Census { .. } | Command::LibExports { .. } | Command::ShaderInfo { .. })
-    );
-    let beside = (!only_reads && cli.config.is_none())
+    let beside = (!cli.command.as_ref().is_some_and(only_reads) && cli.config.is_none())
         .then(|| larp_core::config::beside_the_program("settings.ini").ok())
         .flatten()
         .filter(|file| file.is_file());
@@ -92,6 +88,11 @@ fn resolve(cli: &mut Cli) -> Result<Profile> {
     Ok(profile)
 }
 
+/// The commands that only look into files: no settings are needed for them.
+fn only_reads(command: &Command) -> bool {
+    matches!(command, Command::Inspect { .. } | Command::Census { .. } | Command::LibExports { .. } | Command::ShaderInfo { .. })
+}
+
 /// The switches of the environment, which nothing reads any more. A start with them set means a
 /// start script from before the settings file: its run would go by other settings than it asks for.
 fn old_switches(names: impl Iterator<Item = std::ffi::OsString>) -> Vec<String> {
@@ -107,7 +108,8 @@ fn old_switches(names: impl Iterator<Item = std::ffi::OsString>) -> Vec<String> 
 pub(super) fn initialize(cli: &mut Cli) -> Result<Command> {
     let mut profile = resolve(cli)?;
     let command = cli.command.take().expect("resolved");
-    if matches!(command, Command::Run { execute: true, .. }) {
+    let starts = matches!(command, Command::Run { execute: true, .. });
+    if starts {
         let old = old_switches(std::env::vars_os().map(|(name, _)| name));
         if cli.config.is_none() {
             launch::prepare(&mut profile, old.len())?;
@@ -122,6 +124,7 @@ pub(super) fn initialize(cli: &mut Cli) -> Result<Command> {
                 launch::only_run(&profile)? || larp_core::config::previous().is_some(),
                 "geneva is running already with the same saves: nothing was started"
             );
+            launch::the_player_s(&mut profile, false)?;
         }
         if let Some(parent) = profile
             .compile_journal
@@ -139,6 +142,12 @@ pub(super) fn initialize(cli: &mut Cli) -> Result<Command> {
             launch::prepare_the_look(&mut profile);
         }
         let _ = launch::only_run(&profile);
+    }
+    if matches!(command, Command::Settings { .. }) && cli.config.is_none() {
+        launch::prepare_the_window(&mut profile)?;
+    }
+    if !starts && !only_reads(&command) {
+        launch::the_player_s(&mut profile, false)?;
     }
     larp_core::config::install(profile)?;
     Ok(command)

@@ -13,6 +13,9 @@ fn the_key_goes_round() {
     assert_eq!(seen, ["3x", "4x", "off", "2x"]);
 }
 
+/// The set up takes so much longer.
+pub(super) static HELD_UP_MS: AtomicU64 = AtomicU64::new(0);
+
 /// The log's lines on the test's output.
 struct Lines;
 
@@ -43,7 +46,7 @@ impl tracing::Subscriber for Lines {
 
 /// Opens a window for some seconds. By itself: `LARP_XESS_PATH=<folder> .. xefg_test --include-ignored --nocapture`; with
 /// `LARP_TEST_CHECKER=1` under Direct3D's checker; with `LARP_XEFG_SHOT=<file.bmp>` a picture of the window with nothing but
-/// made-up pictures in it.
+/// made-up pictures in it; with `LARP_TEST_GIVE_UP=1` a set up that does not end in time.
 #[test]
 #[ignore = "opens a window; needs LARP_XESS_PATH"]
 fn pictures_are_made_up_between_presents() {
@@ -63,6 +66,11 @@ fn pictures_are_made_up_between_presents() {
     .expect("alone in its process");
     crate::dlssfg::ask_generator(Some(3));
     crate::dlssfg::ask(1);
+    let gives_up = env("LARP_TEST_GIVE_UP").is_some();
+    if gives_up {
+        LONGEST.store(1500, Relaxed);
+        HELD_UP_MS.store(4000, Relaxed);
+    }
     let host = crate::host::host().expect("graphics device");
     let device = &host.device;
     let rgba = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -154,6 +162,39 @@ fn pictures_are_made_up_between_presents() {
     let shown = crate::resource::HostTexture::displayed(scene.clone());
     let over = [Arc::new(crate::resource::HostTexture::displayed(letters.clone()))];
     let mut frame = 0u64;
+    // The library sets itself up beside these presents, which show nothing. (Under a file name the driver has not seen: all of it.)
+    let (began, mut skipped, mut longest) = (Instant::now(), 0, Duration::ZERO);
+    loop {
+        frame += 1;
+        draw(frame);
+        let at = Instant::now();
+        let shows = host.present(&shown, &over, frame).is_some();
+        if shows {
+            larp_core::outln!(
+                "the first picture after {:.1} s and {skipped} presents that showed nothing, none longer than {longest:?}; this one {:?}",
+                began.elapsed().as_secs_f32(),
+                at.elapsed()
+            );
+            break;
+        }
+        longest = longest.max(at.elapsed());
+        skipped += 1;
+        assert!(still_to_come(), "nothing is shown, and nothing is waited for");
+    }
+    if gives_up {
+        // The layer's own swap chain shows the pictures, also when the library is done after all.
+        assert!(!there() && !still_to_come() && began.elapsed() < Duration::from_secs(3));
+        while began.elapsed() < Duration::from_secs(8) {
+            frame += 1;
+            draw(frame);
+            assert!(host.present(&shown, &over, frame).is_some(), "not presented");
+        }
+        assert!(!there());
+        // SAFETY: a plain query.
+        unsafe { device.GetDeviceRemovedReason() }.expect("the device is there");
+        return;
+    }
+    assert!(there() && !still_to_come());
     let mut run = |what: &str, frames: u32, inputs: bool| {
         if let Some(made) = held().as_mut() {
             made.tally = Tally::new();
@@ -173,7 +214,6 @@ fn pictures_are_made_up_between_presents() {
             held.as_ref().unwrap().interface.as_ref().map(|i| i.1));
         (t.presents, t.named, t.shown)
     };
-    // (The chain is made at the first, which can take so long that the line of five seconds is due right behind it.)
     run("the start", 1, true);
     let (_, named, count) = run("2x", 60, true);
     assert_eq!(named, 60);
@@ -212,10 +252,14 @@ fn pictures_are_made_up_between_presents() {
 
 /// What the screen shows of the window, as a .bmp.
 fn grab(path: &str) {
+    save_picture(crate::host::window_shown_in(), path);
+}
+
+/// See [`grab`].
+pub(crate) fn save_picture(hwnd: HWND, path: &str) {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
-    let hwnd = crate::host::window_shown_in();
     // SAFETY: plain drawing calls with objects made and let go here.
     unsafe {
         let (mut r, mut at) = (RECT::default(), POINT::default());

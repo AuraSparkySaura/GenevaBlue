@@ -61,6 +61,34 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
     true
 }
 
+/// geneva (1 Jan 2027): `borderless = 1`: the window covers its monitor from its first picture on, by the key that does so
+/// later, sent to the window's own thread. Once: a swap chain made again finds the window as the player left it.
+fn covers_from_the_start(hwnd: HWND) {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    if larp_core::config::active().borderless == Some(true) {
+        // SAFETY: a message with plain values to a window of this process.
+        DONE.call_once(|| unsafe {
+            let sent = PostMessageW(Some(hwnd), WM_SYSKEYDOWN, WPARAM(0x0D), LPARAM(1 << 29));
+            tracing::info!(sent = sent.is_ok(), "window: borderless from the start (borderless)");
+        });
+    }
+}
+
+/// geneva (1 Jan 2027): a window that has shown no picture yet is black and not the white of its class; whether that was the message.
+pub fn black_until_shown(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize) -> bool {
+    use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, FillRect, GetStockObject, HBRUSH, HDC};
+    if message != WM_ERASEBKGND || RUNTIME.shown_in.load(Ordering::Acquire) != 0 {
+        return false;
+    }
+    let mut client = windows::Win32::Foundation::RECT::default();
+    // SAFETY: the window's own thread, with the context the message brings; the brush is the system's.
+    unsafe {
+        let _ = GetClientRect(HWND(hwnd), &mut client);
+        FillRect(HDC(wparam as *mut _), &client, HBRUSH(GetStockObject(BLACK_BRUSH).0));
+    }
+    true
+}
+
 /// How a window was before [`switch_borderless`] made it cover its monitor.
 struct Windowed {
     hwnd: usize,

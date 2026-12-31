@@ -8,6 +8,7 @@
 
 use crate::{Cli, Command, Console, Unimplemented};
 use anyhow::{Context, Result};
+use larp_core::config::player::{self, Choices};
 use larp_core::config::{Profile, beside_the_program};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -52,6 +53,18 @@ impl std::fmt::Display for Told {
 }
 
 impl std::error::Error for Told {}
+
+/// The player closed the settings window in place of a start.
+#[derive(Debug)]
+pub struct Closed;
+
+impl std::fmt::Display for Closed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("not started: the settings window was closed")
+    }
+}
+
+impl std::error::Error for Closed {}
 
 /// What was decided before there was a log to say it in.
 static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -190,6 +203,66 @@ fn ready(here: &Path) -> Result<bool> {
     Ok(whole)
 }
 
+/// What the player changed goes into the settings: from the file beside the saves, and with `before_a_start` from the window that comes
+/// before one. Whether that window was there.
+pub fn the_player_s(profile: &mut Profile, before_a_start: bool) -> Result<bool> {
+    let saves = profile.data_dir.clone().map_or_else(|| beside_the_program(""), Ok)?;
+    let file = saves.join(player::FILE);
+    let (mut choices, unknown) = Choices::read(profile, &file);
+    unknown.into_iter().for_each(note);
+    let shows = before_a_start && (choices.ask || window::settings_asked_for());
+    if shows {
+        let was = choices.clone();
+        match window::settings(&mut choices, true, left_in_the_setup(profile)) {
+            Ok(go) => {
+                if let Err(e) = keep(&was, &choices, &file) {
+                    window::say(&format!("{e:#}\n\nWhat you changed counts for this start only."));
+                }
+                if !go {
+                    return Err(Closed.into());
+                }
+            }
+            // (Nothing was changed then: the start goes on.)
+            Err(e) => note(format!("no settings window: {e:#}")),
+        }
+    }
+    choices.apply(profile)?;
+    if choices.changed() {
+        note(format!("changed by the player: {}", choices.says().join(", ")));
+    }
+    player::install(choices, Some(file));
+    Ok(shows)
+}
+
+/// Writes what is not as it `was`.
+fn keep(was: &Choices, choices: &Choices, file: &Path) -> Result<()> {
+    if was == choices {
+        return Ok(());
+    }
+    choices.write(file).with_context(|| format!("{} could not be written", file.display()))
+}
+
+/// Before `geneva settings` where no script hands over the settings.
+pub fn prepare_the_window(profile: &mut Profile) -> Result<()> {
+    handed_over(profile, |name| std::env::var_os(name));
+    ready(&beside_the_program("")?).map(drop)
+}
+
+/// `geneva settings`: the window by itself, or for a start script that goes on when this ends well.
+pub fn settings(before_a_start: bool) -> Result<()> {
+    let Some((mut choices, Some(file))) = player::ours().clone() else { anyhow::bail!("there are no settings to change") };
+    if before_a_start && !choices.ask && !window::settings_asked_for() {
+        return Ok(());
+    }
+    let was = choices.clone();
+    let go = window::settings(&mut choices, before_a_start, left_in_the_setup(larp_core::config::active()))?;
+    keep(&was, &choices, &file)?;
+    if before_a_start && !go {
+        std::process::exit(3);
+    }
+    Ok(())
+}
+
 /// Whether no other run writes the same saves: this one says so from now on until its process ends. (Asked in the process of a title that
 /// started itself again as well, which so goes on saying it when the one before ends.)
 pub fn only_run(profile: &Profile) -> Result<bool> {
@@ -212,8 +285,20 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
     profile.pipeline_workers.get_or_insert(WORKERS);
     // Not a ready folder (a build of one's own, started from where it was built): nothing to look for.
     if !ready(&here)? {
-        return Ok(());
+        return the_player_s(profile, false).map(drop);
     }
+    // Two would write the same saves and the same compiled shaders.
+    let only = only_run(profile)?;
+    // (In the process a title that starts itself again runs in, the one before is still on its way out and holds its memory.)
+    let first = larp_core::config::previous().is_none();
+    if first && !only {
+        window::say(
+            "geneva is running already, or the run before has not quite ended.\n\nA first start shows its loading screen for \
+             10 minutes or more while it compiles: let it work. If no window is there, end geneva.exe in the Task Manager.",
+        );
+        return Err(Told("not started: geneva is running already").into());
+    }
+    let shown = the_player_s(profile, first)?;
     let between = profile.frame_generator.as_deref() == Some("xess");
     let mut needed = NEEDED.iter().chain(NEEDED_BETWEEN.iter().filter(|_| between));
     if let Some(missing) = needed.find(|f| !here.join(f).exists()) {
@@ -229,17 +314,7 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
             }
         }
     }
-    // Two would write the same saves and the same compiled shaders.
-    let only = only_run(profile)?;
-    // (In the process a title that starts itself again runs in, the one before is still on its way out and holds its memory.)
-    if larp_core::config::previous().is_none() {
-        if !only {
-            window::say(
-                "geneva is running already, or the run before has not quite ended.\n\nA first start shows its loading screen for \
-                 10 minutes or more while it compiles: let it work. If no window is there, end geneva.exe in the Task Manager.",
-            );
-            return Err(Told("not started: geneva is running already").into());
-        }
+    if first {
         let wanted = profile.free_memory_wanted.unwrap_or(18);
         let free = window::free_memory_gb();
         if free < wanted as f64
@@ -250,22 +325,56 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
         {
             return Err(Told("not started: too little free memory").into());
         }
+        // (The settings window said it itself.)
+        if !shown
+            && after_an_unfinished_setup(profile, window::ask)
+            && let Err(e) = player::change(|c| c.pick_named("frame_generation", "Off"))
+        {
+            note(format!("that is not kept for the next start: {e}"));
+        }
     }
     let stamp = window::stamp();
     // (Beside the program whatever a launcher hands over: `play.cmd report` packs them there.)
     let out = here.join("reports").join(&stamp);
     std::fs::create_dir_all(&out).with_context(|| format!("creating {}", out.display()))?;
-    if larp_core::config::previous().is_none() {
+    if first {
         look_over(&here, profile, &stamp);
     }
     // (For whoever helps with this run later; a run without them is no worse.)
     let _ = std::fs::copy(here.join("settings.ini"), out.join("settings.txt"));
+    if let Some((_, Some(file))) = &*player::ours() {
+        let _ = std::fs::copy(file, out.join(player::FILE));
+    }
     profile.compile_journal.get_or_insert_with(|| out.join("compile-journal.txt"));
     if window::is_read() {
         return Ok(());
     }
     larp_core::errln!("geneva: the log of this run is {}", out.join("play.log").display());
     window::keep_a_log(&out.join("play.log"))
+}
+
+/// Whether the run before this one ended while Intel's frame generation was being set up: it was closed, or stopped there.
+fn left_in_the_setup(profile: &Profile) -> bool {
+    profile.cache_dir.as_deref().is_some_and(|cache| larp_core::config::unfinished_setup(cache).is_file())
+}
+
+/// After such a run the player says whether to set it up again, where no window with the settings comes. Whether it is left out now.
+fn after_an_unfinished_setup(profile: &mut Profile, ask: impl Fn(&str) -> bool) -> bool {
+    let wants = profile.frame_generator.as_deref().is_some_and(|g| matches!(g, "xess" | "3"));
+    if !wants || !left_in_the_setup(profile) {
+        return false;
+    }
+    let again = ask(
+        "The last start ended while Intel's frame generation was still being set up.\n\nThat happens once on a PC and takes from 20 seconds \
+         to a few minutes. The window shows how long it has been at it.\n\nTry again?\n\nYes: set it up. After 3 minutes the game starts \
+         without it.\nNo: leave frame generation out. To have it back, hold Shift while geneva starts: that opens its settings.",
+    );
+    if !again {
+        note("without Intel's frame generation: its set up did not end last time, and it was not wanted again".to_owned());
+        profile.frame_generator = None;
+        profile.frame_generation = None;
+    }
+    !again
 }
 
 /// The title's program is not the one this version was made for: whether to go on.
@@ -302,6 +411,13 @@ mod window {
     pub fn say(text: &str) {
         message(text, MB_OK);
     }
+
+    pub fn settings(choices: &mut super::Choices, before_a_start: bool, left_in_the_setup: bool) -> anyhow::Result<bool> {
+        use crate::panel::{For, show};
+        show(choices, if before_a_start { For::AStart } else { For::Itself }, left_in_the_setup)
+    }
+
+    pub use crate::panel::asked_for as settings_asked_for;
 
     pub fn ask(text: &str) -> bool {
         message(text, MB_YESNO) == IDYES
@@ -398,6 +514,12 @@ mod window {
 mod window {
     use std::path::{Path, PathBuf};
     pub fn say(_: &str) {}
+    pub fn settings(_: &mut super::Choices, _: bool, _: bool) -> anyhow::Result<bool> {
+        Ok(true)
+    }
+    pub fn settings_asked_for() -> bool {
+        false
+    }
     pub fn ask(_: &str) -> bool {
         true
     }
@@ -430,6 +552,29 @@ mod window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_set_up_that_did_not_end_is_asked_about_and_nothing_else_is() {
+        let dir = std::env::temp_dir().join(format!("geneva-setup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fresh = || Profile {
+            cache_dir: Some(dir.clone()),
+            frame_generator: Some("xess".into()),
+            frame_generation: Some("2x".into()),
+            ..Default::default()
+        };
+        let mut profile = fresh();
+        assert!(!after_an_unfinished_setup(&mut profile, |_| panic!("asked, and nothing was left")));
+        let left = larp_core::config::unfinished_setup(&dir);
+        std::fs::write(&left, "").unwrap();
+        assert!(!after_an_unfinished_setup(&mut profile, |_| true));
+        assert_eq!(profile.frame_generator.as_deref(), Some("xess"));
+        assert!(after_an_unfinished_setup(&mut profile, |_| false));
+        assert!(profile.frame_generator.is_none() && profile.frame_generation.is_none());
+        assert!(!after_an_unfinished_setup(&mut profile, |_| panic!("asked, and frame generation is not wanted")));
+        std::fs::remove_file(left).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     #[cfg(windows)]

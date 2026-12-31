@@ -34,6 +34,12 @@ pub fn install(profile: Profile) -> Result<()> {
         .map_err(|_| anyhow::anyhow!("configuration already initialized"))
 }
 
+/// The file that is in the cache's folder `cache` while Intel's frame generation is being set up (`larp_gpu::xefg`), and stays
+/// there when the run ended meanwhile.
+pub fn unfinished_setup(cache: &Path) -> PathBuf {
+    cache.join("frame-generation-setup.txt")
+}
+
 // Process handoff is not user input and must never be accepted in a profile.
 pub const PREVIOUS: &str = "LARP_RELAUNCHED_FROM";
 pub fn inherit(command: &mut std::process::Command, handle: usize) {
@@ -81,6 +87,22 @@ macro_rules! options {
             fn knows(key: &str) -> bool {
                 matches!(key, $(stringify!($name))|+)
             }
+
+            fn clear(&mut self, key: &str) -> Result<()> {
+                match key {
+                    $(stringify!($name) => self.$name = None,)+
+                    _=>bail!("unknown key"),
+                }
+                Ok(())
+            }
+
+            /// `key` as text, to compare two profiles by.
+            fn told(&self, key: &str) -> Option<String> {
+                match key {
+                    $(stringify!($name) => self.$name.as_ref().map(|v| format!("{v:?}")),)+
+                    _=>None,
+                }
+            }
         }
     }
 }
@@ -124,6 +146,7 @@ options! {value,reference;
     ask_why: bool = flag(value)?;
     auto_enter: bool = flag(value)?;
     background_work: String = choice(value, "on|off|0")?;
+    borderless: bool = flag(value)?;
     cache_dir: PathBuf = resolve(value,reference)?;
     capture: PathBuf = resolve(value,reference)?;
     capture_frames: String = checked(value,"frames")?;
@@ -401,6 +424,31 @@ impl Profile {
         let mut unknown = Vec::new();
         let profile = Self::parse_lines(file, &input, reference, picture, Some(&mut unknown))?;
         Ok((profile, unknown))
+    }
+
+    /// `value` in place of what `key` has now; an empty one takes the line out.
+    pub fn put(&mut self, key: &str, value: &str) -> Result<()> {
+        let Some(option) = key.strip_prefix("picture.") else {
+            self.clear(key)?;
+            return if value.is_empty() { Ok(()) } else { self.assign(key, value, None) };
+        };
+        let of_another = |line: &&str| line.split_once(" = ").is_none_or(|(k, _)| k != option);
+        let mut lines: String = self.picture.as_deref().unwrap_or("").lines().filter(of_another).map(|l| format!("{l}\n")).collect();
+        if !value.is_empty() {
+            lines.push_str(&format!("{option} = {value}\n"));
+        }
+        self.picture = Some(lines).filter(|l| !l.is_empty());
+        Ok(())
+    }
+
+    /// Whether `key` has `value`; an empty one: whether there is no such line.
+    pub fn says(&self, key: &str, value: &str) -> bool {
+        if let Some(option) = key.strip_prefix("picture.") {
+            let line = self.picture.as_deref().unwrap_or("").lines().find_map(|l| l.split_once(" = ").filter(|(k, _)| *k == option));
+            return line.map_or("", |(_, v)| v) == value;
+        }
+        let mut other = Self::default();
+        other.put(key, value).is_ok() && other.told(key) == self.told(key)
     }
 
     fn parse_lines(

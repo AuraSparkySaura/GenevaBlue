@@ -630,6 +630,10 @@ fn feeds_always() -> bool {
 /// Title threads waiting in [`wait_for`] now.
 static IN_WAIT: AtomicU64 = AtomicU64::new(0);
 
+/// geneva (31 Dec 2026): how long no frame has begun when the watchdog is fed for that alone. Not for less: a run that goes on is
+/// as before. Not for more: a title that has stopped for good is still ended.
+const STANDS: std::ops::Range<Duration> = Duration::from_secs(2)..Duration::from_secs(180);
+
 /// A stretch of time in which title threads waited for pipelines
 /// ([`wait_for`]), from the first wait to the last one's end with less
 /// than a second between waits.
@@ -789,7 +793,9 @@ fn tell_episode() {
 
 /// Starts, once, the thread that feeds the title's watchdog twice a second
 /// while pipelines are queued or being made ([`WAITING`]) or a title thread
-/// waits for one, or all the time ([`feeds_always`]) (its heartbeat changes,
+/// waits for one, through a standstill of up to three minutes ([`STANDS`]: a
+/// slower PC may take that long where this one takes seconds), or all the
+/// time ([`feeds_always`]) (its heartbeat changes,
 /// as when the title advances: the watchdog ends the title after 30 seconds
 /// without a change), and ends the wait episodes ([`end_episode`]).
 ///
@@ -805,13 +811,23 @@ fn feeder() {
     STARTED.call_once(|| {
         let spawned = std::thread::Builder::new().name("larp-watchdog-feed".into()).spawn(|| {
             let mut fed = false;
+            let (mut frame, mut since) = (crate::frame::current(), Instant::now());
             loop {
                 std::thread::sleep(Duration::from_millis(500));
                 let at = HEARTBEAT.load(Ordering::Relaxed);
+                let now = crate::frame::current();
+                if now != frame {
+                    let stood = since.elapsed().as_secs();
+                    if stood >= 30 {
+                        tracing::info!("title's watchdog: kept quiet through {stood} s without a frame, where it ends the title after 30");
+                    }
+                    (frame, since) = (now, Instant::now());
+                }
                 if at != 0
                     && (WAITING.load(Ordering::Relaxed) != 0
                         || IN_WAIT.load(Ordering::Relaxed) != 0
                         || AT_PHASES.load(Ordering::Relaxed)
+                        || STANDS.contains(&since.elapsed())
                         || feeds_always())
                 {
                     // SAFETY: the heartbeat of this build of the title
@@ -1294,7 +1310,8 @@ static HOLD: AtomicBool = AtomicBool::new(false);
 
 /// Whether the title gets no input yet: from its first creation of a
 /// pipeline until the workers' queue has been empty for [`HOLD_EMPTY`]
-/// with the listed pipelines queued. The title's menu shows and its world
+/// with the listed pipelines queued, and the window's swap chain is made
+/// (`crate::xefg::still_to_come`). The title's menu shows and its world
 /// does not start; the menu's own first batch is created within 4 s of
 /// the first creation (58,003 graphics pipelines), far
 /// faster than the workers make it, so a queue that long empty has no
@@ -1381,7 +1398,7 @@ fn progress() {
             let hold = HOLD.load(Ordering::Relaxed);
             if waiting == 0 {
                 let since = *empty_since.get_or_insert_with(Instant::now);
-                if hold && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= HOLD_EMPTY {
+                if hold && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= HOLD_EMPTY && !crate::xefg::still_to_come() {
                     HOLD.store(false, Ordering::Relaxed);
                     tracing::info!(made, "pipelines: every queued one is made, the title gets its input");
                 }

@@ -161,6 +161,7 @@ mod turns;
 pub mod streamed;
 pub mod tablefill;
 mod vmcalls;
+mod waitpanel;
 mod watch;
 pub mod wcheap;
 pub mod wcdemand;
@@ -170,7 +171,7 @@ mod uncover;
 pub mod xefg;
 pub mod xess;
 
-pub use host::{alt_enter, on_every_report, on_failure, on_frame_thread, on_report};
+pub use host::{alt_enter, black_until_shown, on_every_report, on_failure, on_frame_thread, on_report};
 pub use prio::{audio_low, helper_low, storage_low, title_thread_made};
 pub use hostmem::title_wc_heap;
 pub use draw::fade_ask;

@@ -17,8 +17,14 @@
 //! markers changed the pictures or their number (`fglab`, driver 9261).
 //!
 //! In the lab on an Arc 140T a made-up picture of 2971x1606 took 9.4 ms of the card, one of 1920x1080 5.7, and all that belongs
-//! to it 460 and 220 MB. A program that makes the chain for the first time waits 16 s for the library's own programs, which the
-//! driver keeps; after that 0.2 s.
+//! to it 460 and 220 MB.
+//!
+//! At its first start on a PC the library makes its own programs, which the driver keeps: 16 to 18 s here, more than 32 on another
+//! PC (31 Dec 2026). That was inside the title's first present: the title stood still, its window answered nobody, and its own
+//! watchdog ended it before the library was done, at every start. So the library sets itself up on a thread of its own
+//! ([`chain`]). The title runs on to its menu, nothing is shown but what the wait is for ([`crate::waitpanel`]), and after
+//! [`LONGEST`] it plays without. The library takes the window it is given before it makes its programs, and then no other swap chain
+//! can be made for it: so they are made on a window nobody sees, and the title's is taken when they are there.
 //!
 //! `frame_generation` says how many pictures are made up to each at the start; F4 goes on to one more and after three back to
 //! none ([`key`]). Test flags: `no_frame_gen`, `frame_gen_3x`, `frame_gen_4x`.
@@ -38,6 +44,17 @@ use crate::host::{Host, HostList, transition};
 use crate::trial::Quick;
 
 mod api;
+
+/// What the window says while the library sets itself up.
+pub(crate) const SETTING_UP: crate::waitpanel::Words = crate::waitpanel::Words {
+    heading: "Setting up Intel's frame generation",
+    lines: &[
+        "This happens once on a PC, and again after a new graphics driver. The game loads meanwhile.",
+        "If it takes longer than 3 minutes, the game starts without it.",
+    ],
+};
+/// How long the title is kept at its menu for that, in ms.
+static LONGEST: AtomicU64 = AtomicU64::new(180_000);
 
 /// The most pictures made up to one of the title's (4x).
 const MOST: u32 = 3;
@@ -168,7 +185,7 @@ pub(crate) fn expected() -> String {
         Some(folder) => match files.iter().find(|f| !folder.join(f).is_file()) {
             Some(gone) => format!("frame generation by XeSS not there: no {gone} in {}", folder.display()),
             None => format!(
-                "frame generation by XeSS, {} at the start; F4 changes it; its first start with this program takes about 16 s longer",
+                "frame generation by XeSS, {} at the start; F4 changes it; its first start on a PC takes 20 s to a few minutes longer",
                 name(crate::dlssfg::asked())
             ),
         },
@@ -217,81 +234,196 @@ unsafe extern "C" fn said(text: *const c_char, level: u32, _: *mut c_void) {
     }
 }
 
-/// The window's swap chain as Intel's library makes it, on `queue` and as `desc` says; `None` where XeSS frame generation is
-/// not asked for or does not start: the caller makes its own.
+/// What [`chain`] has for the window.
+pub(crate) enum Chain {
+    /// Intel's, as it was made: the picture may have another size by now.
+    Made(IDXGISwapChain3, DXGI_SWAP_CHAIN_DESC1),
+    /// Not yet: there is nothing to show a picture with ([`sets_up`]).
+    Later,
+    /// XeSS frame generation is not asked for, or does not start: the caller makes its own.
+    No,
+}
+
+/// What came of the set up.
+type Done = Result<(Made, IDXGISwapChain3, api::Properties), String>;
+
+/// Where the set up stands.
+enum Setup {
+    NotBegun,
+    Runs {
+        since: Instant,
+        /// The title's window is the library's by now: too late to give up.
+        taken: bool,
+        /// Says so in the window until this is gone.
+        _says: crate::waitpanel::Wait,
+    },
+    /// Not taken by the presenting thread yet.
+    Done(Box<Done>, DXGI_SWAP_CHAIN_DESC1),
+    /// Taken, or given up.
+    Over,
+}
+
+// SAFETY: the library's objects are used by one thread at a time: the one that sets them up, then the one that presents.
+unsafe impl Send for Setup {}
+
+static SETUP: Mutex<Setup> = Mutex::new(Setup::NotBegun);
+
+fn setup() -> MutexGuard<'static, Setup> {
+    SETUP.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the library is setting itself up: there is nothing to show a picture with yet, and the title goes on without.
+pub(crate) fn sets_up() -> bool {
+    let mut setup = setup();
+    let Setup::Runs { since, taken, .. } = &*setup else { return false };
+    if *taken || since.elapsed() < Duration::from_millis(LONGEST.load(Relaxed)) {
+        return true;
+    }
+    let why = format!("it was not set up within {} s", since.elapsed().as_secs());
+    tracing::warn!("XeSS frame generation does not start, the title's pictures are shown as they are: {why}");
+    let _ = WHY_NOT.set(why);
+    *setup = Setup::Over;
+    false
+}
+
+/// Whether the title is to be kept at its menu for the library: until its swap chain is taken, or it was given up.
+pub(crate) fn still_to_come() -> bool {
+    crate::dlssfg::asks_xess() && !matches!(*setup(), Setup::Over)
+}
+
+/// The window's swap chain as Intel's library makes it, on `queue` and as `desc` says. The first call begins the set up.
 pub(crate) fn chain(
     host: &Host,
     hwnd: HWND,
     desc: &DXGI_SWAP_CHAIN_DESC1,
     queue: &ID3D12CommandQueue,
     factory: &IDXGIFactory2,
-) -> Option<IDXGISwapChain3> {
+) -> Chain {
     if !crate::dlssfg::asks_xess() || there() {
-        return None;
+        return Chain::No;
     }
-    let began = Instant::now();
-    // (Of whole pieces of the PC's memory, `crate::cushion`.)
-    crate::cushion::give((40 << 20) + u64::from(desc.Width) * u64::from(desc.Height) * 88);
-    match make(host, hwnd, desc, queue, factory) {
-        Ok((made, chain, properties)) => {
-            tracing::info!(
-                frame_generation = made.api.versions[0],
-                low_latency = made.api.versions[1],
-                most = made.most,
-                ?properties,
-                ms = began.elapsed().as_millis() as u64,
-                "XeSS frame generation: the window's swap chain is Intel's; {} at the start",
-                name(crate::dlssfg::asked())
-            );
-            PIXELS.store(desc.Width * desc.Height, Relaxed);
-            *held() = Some(made);
-            RUNS.store(true, Relaxed);
-            Some(chain)
+    let mut setup = setup();
+    match std::mem::replace(&mut *setup, Setup::Over) {
+        Setup::NotBegun => {
+            let work = Work { device: host.device.clone(), hwnd, desc: *desc, queue: queue.clone(), factory: factory.clone(), began: Instant::now() };
+            let since = work.began;
+            match std::thread::Builder::new().name("larp-xefg-setup".into()).stack_size(8 << 20).spawn(move || work.run()) {
+                Ok(_) => {
+                    *setup = Setup::Runs { since, taken: false, _says: crate::waitpanel::over(hwnd, SETTING_UP) };
+                    Chain::Later
+                }
+                Err(e) => no(format!("no thread to set it up: {e}")),
+            }
         }
-        Err(why) => {
-            tracing::warn!("XeSS frame generation does not start, the title's pictures are shown as they are: {why}");
-            let _ = WHY_NOT.set(why);
-            None
+        runs @ Setup::Runs { .. } => {
+            *setup = runs;
+            Chain::Later
+        }
+        Setup::Over => Chain::No,
+        Setup::Done(done, desc) => match *done {
+            Ok((made, chain, properties)) => {
+                tracing::info!(
+                    frame_generation = made.api.versions[0],
+                    low_latency = made.api.versions[1],
+                    most = made.most,
+                    ?properties,
+                    "XeSS frame generation: the window's swap chain is Intel's; {} at the start",
+                    name(crate::dlssfg::asked())
+                );
+                PIXELS.store(desc.Width * desc.Height, Relaxed);
+                *held() = Some(made);
+                RUNS.store(true, Relaxed);
+                Chain::Made(chain, desc)
+            }
+            Err(why) => no(why),
+        },
+    }
+}
+
+fn no(why: String) -> Chain {
+    tracing::warn!("XeSS frame generation does not start, the title's pictures are shown as they are: {why}");
+    let _ = WHY_NOT.set(why);
+    Chain::No
+}
+
+/// What the set up is made of, for its thread.
+struct Work {
+    device: ID3D12Device,
+    hwnd: HWND,
+    desc: DXGI_SWAP_CHAIN_DESC1,
+    queue: ID3D12CommandQueue,
+    factory: IDXGIFactory2,
+    began: Instant,
+}
+
+// SAFETY: objects of Direct3D and DXGI, which any thread may use, and a window's handle.
+unsafe impl Send for Work {}
+
+impl Work {
+    fn run(self) {
+        tracing::info!("XeSS frame generation: it sets itself up; the title loads meanwhile, and its pictures are not shown yet");
+        // (It stays where the run ends in here, and the next start asks: `apps/larp/src/launch.rs`.)
+        let note = larp_core::Config::load().ok().map(|c| larp_core::config::unfinished_setup(&c.cache_dir));
+        if let Some(note) = &note {
+            let _ = std::fs::create_dir_all(note.parent().unwrap_or(note));
+            let _ = std::fs::write(note, "Intel's frame generation is being set up. This file goes away when that is done.\r\n");
+        }
+        // (Of whole pieces of the PC's memory, `crate::cushion`.)
+        crate::cushion::give((40 << 20) + u64::from(self.desc.Width) * u64::from(self.desc.Height) * 88);
+        let done = make(&self);
+        if let Some(note) = &note {
+            let _ = std::fs::remove_file(note);
+        }
+        let ms = self.began.elapsed().as_millis() as u64;
+        let mut setup = setup();
+        if matches!(*setup, Setup::Runs { .. }) {
+            tracing::info!(ms, sound = done.is_ok(), "XeSS frame generation: it has set itself up");
+            *setup = Setup::Done(Box::new(done), self.desc);
+            return;
+        }
+        tracing::info!(ms, sound = done.is_ok(), "XeSS frame generation: it has set itself up, too late for this run; the next start has it sooner");
+        if let Ok((made, chain, _)) = done {
+            drop(chain);
+            // SAFETY: a context of ours that nothing uses any more.
+            unsafe { (made.api.destroy)(made.context) };
         }
     }
 }
 
-fn make(
-    host: &Host,
-    hwnd: HWND,
-    desc: &DXGI_SWAP_CHAIN_DESC1,
-    queue: &ID3D12CommandQueue,
-    factory: &IDXGIFactory2,
-) -> Result<(Made, IDXGISwapChain3, api::Properties), String> {
+/// Whether the presenting thread still waits for the set up; from here on it does until the end.
+fn takes_the_window() -> bool {
+    match &mut *setup() {
+        Setup::Runs { taken, .. } => {
+            *taken = true;
+            true
+        }
+        _ => false,
+    }
+}
+
+fn make(work: &Work) -> Done {
     let folder = larp_core::config::active().xess_path.as_ref().ok_or("xess_path is not set (the folder of its two libraries)")?;
     let api = api::load(folder)?;
+    let hidden = Hidden::new(&work.desc)?;
+    #[cfg(test)]
+    std::thread::sleep(Duration::from_millis(tests::HELD_UP_MS.load(Relaxed)));
+    let [latency, context] = on(&api, work, hidden.hwnd)?;
+    // SAFETY: contexts of ours that nothing uses, the one that leans on the other first; the window outlives them.
+    unsafe {
+        (api.destroy)(context);
+        (api.ll_destroy)(latency);
+    }
+    drop(hidden);
+    tracing::info!(ms = work.began.elapsed().as_millis() as u64, "XeSS frame generation: its programs are made");
+    if !takes_the_window() {
+        return Err("too late".to_owned());
+    }
+    let [latency, context] = on(&api, work, work.hwnd)?;
     let ok = |what: &str, result: i32| if result < 0 { Err(format!("{what}: {}", api::says(result))) } else { Ok(()) };
     let none: api::Handle = std::ptr::null_mut();
-    let (mut latency, mut context) = (none, none);
-    // SAFETY: the libraries' calls in the order their guide gives, with live objects and structures of theirs; the pointer
-    // that comes back is a reference of ours.
+    // SAFETY: calls on a context with its swap chain; the pointer that comes back is a reference of ours.
     let made = unsafe {
         (|| {
-            ok("the low latency context", (api.ll_create)(host.device.as_raw(), &mut latency))?;
-            ok("the low latency mode", (api.ll_mode)(latency, &api::SleepMode { shortest_us: 0, bits: 1 }))?;
-            ok("its context", (api.create)(host.device.as_raw(), &mut context))?;
-            ok("its log", (api.logging)(context, 2, said, none))?;
-            ok("the two together", (api.latency)(context, latency))?;
-            let init = api::Init {
-                application_swap_chain: none,
-                // (The title's depth is 1 up close; its motion is of the drawn size and without jitter: [`fits`].)
-                flags: api::INVERTED_DEPTH,
-                most_generated: MOST,
-                creation_node_mask: 0,
-                visible_node_mask: 0,
-                temp_buffer_heap: none,
-                buffer_heap_offset: 0,
-                temp_texture_heap: none,
-                texture_heap_offset: 0,
-                pipeline_library: none,
-                ui_mode: api::UI_AUTO,
-            };
-            ok("its swap chain", (api.init)(context, hwnd, desc, std::ptr::null(), queue.as_raw(), factory.as_raw(), &init))?;
             let mut chain = none;
             ok("the swap chain's pointer", (api.swap_chain)(context, &IDXGISwapChain3::IID, &mut chain))?;
             if chain.is_null() {
@@ -323,6 +455,100 @@ fn make(
             chain,
             has,
         )),
+        Err(why) => {
+            // SAFETY: as above.
+            unsafe {
+                (api.destroy)(context);
+                (api.ll_destroy)(latency);
+            }
+            Err(why)
+        }
+    }
+}
+
+/// A window nobody sees, on a thread that does nothing but answer for it: Windows and the library's own threads may ask it
+/// something while the library is at work, and wait for the answer.
+struct Hidden {
+    hwnd: HWND,
+    thread: u32,
+    runs: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Hidden {
+    fn new(desc: &DXGI_SWAP_CHAIN_DESC1) -> Result<Hidden, String> {
+        use windows::Win32::System::Threading::GetCurrentThreadId;
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let (w, h) = (desc.Width as i32, desc.Height as i32);
+        let (tell, told) = std::sync::mpsc::channel();
+        let answers = move || {
+            let (class, name) = (windows::core::w!("STATIC"), windows::core::w!("geneva: frame generation"));
+            // SAFETY: a window of a class of the system's, whose messages this thread takes until it is told to stop.
+            unsafe {
+                let made = CreateWindowExW(WS_EX_NOACTIVATE, class, name, WS_POPUP, 0, 0, w, h, None, None, None, None);
+                let window = made.as_ref().ok().copied();
+                let _ = tell.send(made.map(|hwnd| (hwnd.0 as usize, GetCurrentThreadId())).map_err(|e| e.to_string()));
+                let Some(window) = window else { return };
+                let mut message = MSG::default();
+                while GetMessageW(&mut message, None, 0, 0).as_bool() {
+                    DispatchMessageW(&message);
+                }
+                let _ = DestroyWindow(window);
+            }
+        };
+        let runs = std::thread::Builder::new().name("larp-xefg-window".into()).spawn(answers).map_err(|e| e.to_string())?;
+        let made = told.recv().map_err(|e| e.to_string()).and_then(|made| made);
+        let (hwnd, thread) = made.map_err(|e| format!("no window to make its programs on: {e}"))?;
+        Ok(Hidden { hwnd: HWND(hwnd as *mut c_void), thread, runs: Some(runs) })
+    }
+}
+
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+        // SAFETY: a message to a thread of ours that takes messages.
+        let told = unsafe { PostThreadMessageW(self.thread, WM_QUIT, WPARAM(0), LPARAM(0)) };
+        if let (Ok(()), Some(runs)) = (told, self.runs.take()) {
+            let _ = runs.join();
+        }
+    }
+}
+
+/// The library's two contexts, the low latency one first, with a swap chain for `hwnd`.
+fn on(api: &api::Api, work: &Work, hwnd: HWND) -> Result<[api::Handle; 2], String> {
+    let ok = |what: &str, result: i32| if result < 0 { Err(format!("{what}: {}", api::says(result))) } else { Ok(()) };
+    let none: api::Handle = std::ptr::null_mut();
+    let (mut latency, mut context) = (none, none);
+    let device = work.device.as_raw();
+    // SAFETY: the libraries' calls in the order their guide gives, with live objects and structures of theirs.
+    let made = unsafe {
+        (|| {
+            ok("the low latency context", (api.ll_create)(device, &mut latency))?;
+            ok("the low latency mode", (api.ll_mode)(latency, &api::SleepMode { shortest_us: 0, bits: 1 }))?;
+            ok("its context", (api.create)(device, &mut context))?;
+            ok("its log", (api.logging)(context, 2, said, none))?;
+            ok("the two together", (api.latency)(context, latency))?;
+            let init = api::Init {
+                application_swap_chain: none,
+                // (The title's depth is 1 up close; its motion is of the drawn size and without jitter: [`fits`].)
+                flags: api::INVERTED_DEPTH,
+                most_generated: MOST,
+                creation_node_mask: 0,
+                visible_node_mask: 0,
+                temp_buffer_heap: none,
+                buffer_heap_offset: 0,
+                temp_texture_heap: none,
+                texture_heap_offset: 0,
+                pipeline_library: none,
+                ui_mode: api::UI_AUTO,
+            };
+            // (This makes its programs too. `xefgSwapChainD3D12BuildPipelines` before it made them twice: 31 s, not 16.)
+            let (queue, factory) = (work.queue.as_raw(), work.factory.as_raw());
+            ok("its swap chain", (api.init)(context, hwnd, &work.desc, std::ptr::null(), queue, factory, &init))
+        })()
+    };
+    match made {
+        Ok(()) => Ok([latency, context]),
         Err(why) => {
             // SAFETY: contexts of ours that nothing uses, the one that leans on the other first.
             unsafe {
@@ -640,4 +866,4 @@ pub(crate) fn report() -> Option<String> {
 
 #[cfg(test)]
 #[path = "xefg_test.rs"]
-mod xefg_test;
+pub(crate) mod tests;

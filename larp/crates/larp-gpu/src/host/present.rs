@@ -17,6 +17,11 @@ pub(crate) fn caption_status(status: Option<String>) {
     parts.set();
 }
 
+/// What [`caption_status`] said last.
+pub(crate) fn caption_status_now() -> Option<String> {
+    RUNTIME.caption.lock().unwrap_or_else(|e| e.into_inner()).status.clone()
+}
+
 /// The trial under way (`crate::trial`), for the window's title.
 pub(crate) fn trial_caption(trial: Option<String>) {
     let mut parts = RUNTIME.caption.lock().unwrap_or_else(|e| e.into_inner());
@@ -210,13 +215,25 @@ impl Host {
         }
         let mut presenter = self.presenter.lock().unwrap_or_else(|e| e.into_inner());
         if presenter.is_none() {
-            *presenter = match self.presenter(width, height, format) {
-                Ok(p) => Some(p),
-                Err(e) => {
-                    tracing::warn!(error = %e, "swap chain: not made");
-                    return None;
-                }
-            };
+            // geneva (1 Jan 2027): Intel's library may still set itself up. The title goes on meanwhile, and nothing is shown.
+            if !crate::xefg::sets_up() {
+                *presenter = match self.presenter(width, height, format) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        static TIMES: AtomicU64 = AtomicU64::new(0);
+                        if (TIMES.fetch_add(1, Ordering::Relaxed) + 1).is_power_of_two() {
+                            tracing::warn!(error = %e, "swap chain: not made");
+                        }
+                        None
+                    }
+                };
+            }
+            if presenter.is_none() {
+                drop(presenter);
+                // (About the pace a screen would hold it to.)
+                std::thread::sleep(std::time::Duration::from_millis(16));
+                return None;
+            }
         }
         let p = presenter.as_mut()?;
         if (p.width, p.height, p.format) != (width, height, format) {
@@ -440,12 +457,13 @@ impl Host {
         }
     }
 
+    /// `None`: not yet, Intel's library sets itself up first ([`crate::xefg::chain`]).
     fn presenter(
         &self,
         width: u32,
         height: u32,
         format: DXGI_FORMAT,
-    ) -> windows::core::Result<Presenter> {
+    ) -> windows::core::Result<Option<Presenter>> {
         let hwnd = match title_window() {
             Some(hwnd) => hwnd,
             None => window(width, height)?,
@@ -488,12 +506,18 @@ impl Host {
             };
             // geneva (31 Dec 2026): Intel's where its frame generation is asked for; it shows the pictures by itself.
             let queue = &self.queues[crate::queues::GRAPHICS];
-            let made = crate::xefg::chain(self, hwnd, &desc, queue, &factory);
+            let made = match crate::xefg::chain(self, hwnd, &desc, queue, &factory) {
+                crate::xefg::Chain::Made(chain, as_made) => Some((chain, as_made)),
+                crate::xefg::Chain::Later => return Ok(None),
+                crate::xefg::Chain::No => None,
+            };
             let intel = made.is_some();
+            // (Intel's was begun some presents ago: a size that is another by now is made good right behind this.)
+            let (width, height, format) = made.as_ref().map_or((width, height, format), |(_, d)| (d.Width, d.Height, d.Format));
             let shows = if intel { None } else { crate::pacer::queue(&self.device) };
             let even = shows.is_some();
             let swap_chain = match made {
-                Some(chain) => chain,
+                Some((chain, _)) => chain,
                 None => factory
                     .CreateSwapChainForHwnd(shows.as_ref().unwrap_or(queue), hwnd, &desc, None, None)?
                     .cast::<IDXGISwapChain3>()?,
@@ -514,6 +538,7 @@ impl Host {
                 tracing::warn!(error = %e, "window: DXGI still handles Alt+Enter (its full-screen state shows nothing)");
             }
             RUNTIME.shown_in.store(hwnd.0 as usize, Ordering::Release);
+            covers_from_the_start(hwnd);
             let copy = self.new_list()?;
             copy.close();
             tracing::info!(
@@ -524,7 +549,7 @@ impl Host {
                 "swap chain: presenting to a window"
             );
             self.log_video_memory("right after the swap chain is made");
-            Ok(Presenter {
+            Ok(Some(Presenter {
                 swap_chain,
                 width,
                 height,
@@ -535,7 +560,7 @@ impl Host {
                 meter: Meter::new(),
                 even,
                 intel,
-            })
+            }))
         }
     }
 }

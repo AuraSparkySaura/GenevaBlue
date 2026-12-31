@@ -1,6 +1,7 @@
 # geneva: starts the title through the layer, notes memory while it runs, and packs the log of the run at the end.
 # Works in the PowerShell that comes with Windows (5.1).
-#   play.ps1 [timing] [check] [look] [anyway] [report] [-Game <the title's program>]
+#   play.ps1 [settings] [timing] [check] [look] [anyway] [report] [-Game <the title's program>]
+# settings: only opens the window with the settings (it also comes before every start, until that is switched off in it).
 # timing: with the card's timers on, for the log (5 to 13 ms a frame slower). check: everything but the start itself.
 # look: only looks over the saved pipelines and compiles what is missing. anyway: starts with less free memory than is good.
 # report: only packs the logs of runs that are not packed yet (those a launcher started, or that ended with the PC).
@@ -15,7 +16,7 @@ $exe = Join-Path $here 'geneva.exe'
 
 function Stop-Here([string] $why) { Write-Host ''; Write-Host $why -ForegroundColor Yellow; exit 1 }
 
-$known = 'timing', 'check', 'look', 'anyway', 'report'
+$known = 'settings', 'timing', 'check', 'look', 'anyway', 'report'
 $Words = @($Words | Where-Object { $_ })
 foreach ($w in $Words) { if ($w -notin $known) { Stop-Here "Not a word this script knows: $w ($($known -join ', '))" } }
 
@@ -86,6 +87,7 @@ foreach ($d in Get-ChildItem -LiteralPath (Join-Path $here 'reports') -Directory
   }
 }
 if ('report' -in $Words) { Write-Host 'All runs in the folder reports are packed.'; exit 0 }
+if ('settings' -in $Words) { & $exe settings; exit $LASTEXITCODE }
 
 # --- the title: asked for once, then remembered (game-path.txt)
 $kept = Join-Path $here 'game-path.txt'
@@ -163,6 +165,15 @@ $read | Set-Content -LiteralPath (Join-Path $out 'settings-as-read.txt')
 if ($code) {
   $read | Select-Object -Last 4 | Write-Host
   Stop-Here 'settings.ini was refused, for the reason above. Each key may stand there once: change its line, do not add a second one. "unknown key": a line of another version, take it out.'
+}
+
+# --- what the player wants changed: kept beside the saves, read by every start
+if ('check' -notin $Words -and 'look' -notin $Words) {
+  $ErrorActionPreference = 'Continue'
+  & $exe --config $settings settings --before-a-start 2>&1 | ForEach-Object { "$_" } | Write-Host
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($code -eq 3) { Write-Host 'The settings were closed: nothing was started.'; exit 0 }
 }
 
 if ($first -and $room -lt 20) { Write-Host 'Less than 20 GB free on this drive: the first start may not fit.' -ForegroundColor Yellow }

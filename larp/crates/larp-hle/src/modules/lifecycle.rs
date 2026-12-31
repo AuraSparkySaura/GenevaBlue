@@ -278,6 +278,10 @@ extern "system" fn window_proc(
     if message == wm::WM_SYSCOMMAND && wparam & 0xFFF0 == wm::SC_KEYMENU as usize {
         return 0;
     }
+    // The first picture can be a minute away at a first start.
+    if top_level(hwnd) && larp_gpu::black_until_shown(hwnd, message, wparam) {
+        return 1;
+    }
     // Alt+Enter is the layer's (a console title has no such key): the
     // window the picture is shown in becomes a borderless one over its
     // monitor, or goes back.

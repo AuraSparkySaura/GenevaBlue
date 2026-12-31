@@ -18,6 +18,8 @@ mod hooks;
 mod inspect;
 mod launch;
 mod mips;
+#[cfg(windows)]
+mod panel;
 mod pieces;
 mod run;
 mod shader;
@@ -201,6 +203,12 @@ enum Command {
     /// Show the configured paths (`game_dir`,
     /// `cache_dir`, `data_dir`) and check them.
     Config,
+    /// Open the window with the settings a player may change. What is chosen counts from the next start.
+    Settings {
+        /// As it comes before a start: with Play, and not at all once it was switched off. Ends with 3 where it was closed.
+        #[arg(long)]
+        before_a_start: bool,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -220,8 +228,12 @@ fn main() -> Result<()> {
         launch::not_understood(&why);
         why.exit()
     });
-    let alone = launch::alone(&cli);
+    let alone = launch::alone(&cli) || (cli.config.is_none() && matches!(cli.command, Some(Command::Settings { .. })));
     let done = begin(cli);
+    // The player closed the settings window: that is no failure for a launcher to report.
+    if done.as_ref().is_err_and(|e| e.is::<launch::Closed>()) {
+        return Ok(());
+    }
     // Nobody else says it: a launcher may show no console.
     if alone && let Err(e) = &done && !e.is::<launch::Told>() {
         launch::say(&format!("{e:#}"));
@@ -309,6 +321,7 @@ fn begin(mut cli: Cli) -> Result<()> {
             run::run(&exe, unimplemented, strict, execute, console.unwrap_or(Console::SeriesX), stream_budget, card_budget, &title_args, alone)
         }
         Command::Config => show_config(),
+        Command::Settings { before_a_start } => launch::settings(before_a_start),
     }
 }
 

@@ -30,7 +30,7 @@ To play: [what you need](#what-you-need), [get started](#get-started), [if somet
 
 1. Download `geneva-<version>-win64.zip` from [Releases](../../releases/latest) and unpack it into a plain folder such as `C:\geneva` (not OneDrive, not Program Files).
 2. Another card than the Arc 140T, or less than 32 GB of memory? Then change the lines named under [Another weak PC](#another-weak-pc) in `settings.ini` now, before the first start.
-3. Double click `play.cmd`. The first time it asks for `game_scarlett_master.exe`; after that it remembers.
+3. Double click `play.cmd`. The first time it asks for `game_scarlett_master.exe`; after that it remembers. Then a window with the settings opens: Play starts the title.
 4. Wait. The first start makes the shaders for your card ([below](#the-first-start-and-the-shaders)). The window title says "Loading, not stuck".
 5. Play a few minutes, close the title and start again. Judge the speed from the second start on.
 
@@ -43,6 +43,7 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 | What you see | What to do |
 |---|---|
 | It says that too little memory is free | Close the browser. `play.cmd anyway` starts all the same |
+| The window stays black and says that it sets up Intel's frame generation | Let it work: 20 seconds here, longer on some computers, and only once for each graphics driver. After 3 minutes the title starts without it, and the next start asks whether to try again. To do without it for good set Frame generation to Off in the settings window |
 | It closes while it makes shaders | Start it again: it goes on where it was. If memory ran out, set `pipeline_workers = 2` |
 | A launcher says that a DLL or the Visual C++ runtime is missing (0xC0000135), and it is installed | Look at the last line of its details. If it names `game_scarlett_master.exe`, the launcher starts the title itself in place of geneva: set the executable to `app\geneva.exe` ([With a launcher](#with-a-launcher)) |
 | "device removed" or 0x887A0006: Windows took the card away | One change at a time: put `#` before `checks_off` in `lists\live.txt`, then `list_cut = 128`, then `compute_queue = 0` |
@@ -51,7 +52,9 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 | You want to begin from nothing | Delete the folder `cache`. Your saves are in the folder `data` |
 | You want it gone | Delete geneva's folder (your saves are in it, in `data`). Only Intel's driver keeps a cache file of its own, as for every program |
 
-The settings are in `settings.ini`, each group with its reason. A key may stand there once: change its line, do not add a second one.
+A window with the settings most people change opens before every start: resolution, anti-aliasing, sharpness, frame generation, frame rate limit, view distance, textures, borderless and a few more, each with what it costs. What you change is kept beside your saves and stays when geneva is updated. If you switched the window off, hold Shift while geneva starts, or run `play.cmd settings`.
+
+Everything else is in `settings.ini`, each group with its reason. A key may stand there once: change its line, do not add a second one.
 
 `play.cmd` also takes a word, typed in a Command Prompt in geneva's folder: `check` (everything but the start), `look` (only looks over the saved pipelines), `timing` (with the card's timers in the log, 5 to 13 ms a picture slower), `report` (packs the logs that are not packed yet).
 
@@ -131,6 +134,7 @@ Least memory free in that run: 5.0 GB; with frame generation 5.2 GB.
 | Slowly changing light is renewed in two pictures of six (`pair_shaders`) | It costs the same every time and hardly changes | 1.2 (one trial while walking, so weak) |
 | No ray tracing, and a little light for rooms in its place (`rt = off`, `room_light`) | One traced ray costs far more than the card has; without any, rooms were black | F2 and F3 change it |
 | Frame generation by Intel's XeSS (`frame_generation = 2x`) | The rest of the way to a smooth picture | 21.5 drawn became 17.6 drawn and 35 shown. It costs 10.3 ms and 0.6 GB, and the answer to your hands is that of the drawn pictures. F4 |
+| Intel's frame generation sets itself up beside the title | At its first start it makes programs of its own. That was inside the title's first picture: 18 seconds here, more than 30 on another PC, and after 30 the title takes itself for hung and ends | a first start that gets through, and the title loads meanwhile |
 | The crash recorder notes only our own labels (`dred_labels_only`) | Microsoft's recorder at full detail is part of every picture | 82.6 to 70.6 (two runs compared) |
 
 
@@ -251,7 +255,7 @@ geneva's own:
 | F11 | a panel with the numbers of this moment |
 | F12 | the title's settings |
 
-They last until you close the title. [settings.ini](config/arc-140t.ini) has the lasting ones, each with its reason.
+They last until you close the title. The lasting ones are in the settings window and in [settings.ini](config/arc-140t.ini).
 
 ## Build it yourself
 
