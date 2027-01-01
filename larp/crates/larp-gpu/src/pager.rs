@@ -949,6 +949,12 @@ pub(crate) fn line(frames: f64) {
     let mb = |b: u64| b as f64 / (1 << 20) as f64;
     let (textures, texture_bytes, texture_pages) =
         crate::texevents::placed_in(ARENA[0].load(Relaxed) as u64, ARENA[1].load(Relaxed) as u64);
+    tracing::info!(
+        "streamed memory: {:.0} MB in use of the title's {:.0} MB; {:.2} requests a frame refused for it",
+        mb(used),
+        mb(budget),
+        c[REFUSED_BUDGET]
+    );
     tracing::debug!(
         "streamed memory per frame (the layer's allocator): handed out {:.1} CPU blocks, {:.1} GPU blocks, {:.1} CPU \
          slot runs, {:.1} GPU slot runs ({:.1} new small pages); given back {:.1} CPU blocks, {:.1} GPU blocks, \

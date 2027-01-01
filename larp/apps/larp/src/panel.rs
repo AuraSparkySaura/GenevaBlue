@@ -48,9 +48,9 @@ const EDGE: f32 = 28.0;
 /// Where the right part begins, which says what the row is about.
 const SIDE: f32 = 612.0;
 const TOP: f32 = 6.0;
-const HEAD: f32 = 36.0;
-const ROW: f32 = 32.0;
-const FOOT: f32 = 68.0;
+const HEAD: f32 = 30.0;
+const ROW: f32 = 28.0;
+const FOOT: f32 = 66.0;
 /// The box of a row's value, from its left to its right arrow.
 const VALUE: [f32; 2] = [330.0, SIDE - 24.0];
 

@@ -101,6 +101,28 @@ pub static GROUPS: [Group; 4] = [
                 ],
             },
             Row {
+                key: "texture_sharpness",
+                label: "Texture sharpness",
+                about: "How much finer the textures of roads, walls, clothes and faces are taken than the small picture would need. XeSS turns \
+                        that into detail.",
+                choices: &[
+                    c("Off", &[("finer_textures", "")], "As in every version before 1.0.3: soft surfaces."),
+                    c("Low", &[("finer_textures", "0")], "What Intel advises for XeSS."),
+                    c("Medium", &[("finer_textures", "0.5")], ""),
+                    c("High", &[("finer_textures", "1")], "What the game asks for on its console. Fine patterns may shimmer."),
+                ],
+            },
+            Row {
+                key: "texture_filtering",
+                label: "Texture filtering",
+                about: "Roads, floors and walls seen at a low angle: over how many points a texture is smoothed there. More is sharper.",
+                choices: &[
+                    c("Game's own", &[("surface_filter", "")], "2x to 8x. As in every version before 1.0.3."),
+                    c("8x", &[("surface_filter", "8")], ""),
+                    c("16x", &[("surface_filter", "16")], ""),
+                ],
+            },
+            Row {
                 key: "motion_blur",
                 label: "Motion blur",
                 about: "The game's own blur when you or the view move fast.",
@@ -174,17 +196,22 @@ pub static GROUPS: [Group; 4] = [
                 choices: &[
                     c(
                         "Short",
-                        &[("far_drop", "1:750,2:400,12:100,13:40,4:350"), ("far_plants", "30,3,200"), FAR_VIEW, FAR_WHOLE],
+                        &[("far_drop", "1:750,2:400,12:100,13:40,4:350"), ("far_plants", "30,3,200"), FAR_VIEW, FAR_WHOLE, ("far_least", "")],
                         "A little quicker, by about 0.7 ms a picture as reckoned. Things pop in sooner.",
                     ),
                     c(
                         "Medium",
-                        &[("far_drop", "1:1125,2:400,12:100,13:60,4:525"), ("far_plants", "30,3,300"), FAR_VIEW, FAR_WHOLE],
-                        "",
+                        &[("far_drop", MIDDLE), ("far_plants", "30,3,300"), FAR_VIEW, FAR_WHOLE, ("far_least", "")],
+                        "As before 1.0.3: when the chip is busy, far trees, grass and small things go first.",
+                    ),
+                    c(
+                        "Long",
+                        &[("far_drop", MIDDLE), ("far_plants", "30,3,300"), FAR_VIEW, FAR_WHOLE, ("far_least", "0.5")],
+                        "As Medium, but half of the far world stays however busy the chip is.",
                     ),
                     c(
                         "Full",
-                        &[("far_drop", ""), ("far_plants", ""), ("far_view", ""), ("far_whole", "")],
+                        &[("far_drop", ""), ("far_plants", ""), ("far_view", ""), ("far_whole", ""), ("far_least", "")],
                         "Nothing is left out for its distance, as on the console. Slower.",
                     ),
                 ],
@@ -194,9 +221,32 @@ pub static GROUPS: [Group; 4] = [
                 label: "Textures",
                 about: "Smaller ones take less memory: for computers with 16 GB, or a card with little memory of its own.",
                 choices: &[
-                    c("Quarter size", &[("texture_detail", "2 levels down")], ""),
-                    c("Half size", &[("texture_detail", "1 level down")], ""),
-                    c("Full size", &[("texture_detail", "")], ""),
+                    c("Quarter size", &[("texture_detail", "2 levels down"), ("stream_finer", "")], ""),
+                    c("Half size", &[("texture_detail", "1 level down"), ("stream_finer", "")], ""),
+                    c("Full size", &[("texture_detail", ""), ("stream_finer", "")], "As before 1.0.3."),
+                    c("Full size, finer far off", &[("texture_detail", ""), ("stream_finer", "0.5")], "Takes more memory."),
+                ],
+            },
+            Row {
+                key: "shadows",
+                label: "Shadows of the sun",
+                about: "How finely they are drawn. Takes effect at the next start.",
+                choices: &[
+                    c(
+                        "Low",
+                        &[("picture.directional_shadow_quality", ""), ("picture.world_height_shadow_quality", ""), (CONTACT, "")],
+                        "As before 1.0.3.",
+                    ),
+                    c(
+                        "Medium",
+                        &[("picture.directional_shadow_quality", "low"), ("picture.world_height_shadow_quality", "1"), (CONTACT, "")],
+                        "A little finer, and hills throw theirs further.",
+                    ),
+                    c(
+                        "High",
+                        &[("picture.directional_shadow_quality", "high"), ("picture.world_height_shadow_quality", "1"), (CONTACT, "1")],
+                        "Finer still, and small things have a shadow where they stand. Slower.",
+                    ),
                 ],
             },
             Row {
@@ -210,6 +260,16 @@ pub static GROUPS: [Group; 4] = [
                     c("Medium", &[("room_light", "0.08")], ""),
                     c("High", &[("room_light", "0.16")], ""),
                     c("Very high", &[("room_light", "0.32")], ""),
+                ],
+            },
+            Row {
+                key: "gleam",
+                label: "Reflections",
+                about: "Rays are left out, and without them cars, floors and windows mirror the open sky wherever the screen does not show \
+                        what they face.",
+                choices: &[
+                    c("Sky", &[("gleam", "")], "As before 1.0.3."),
+                    c("Soft", &[("gleam", "1")], "They mirror the last picture's light on that side instead."),
                 ],
             },
         ],
@@ -243,6 +303,8 @@ pub static GROUPS: [Group; 4] = [
 
 const FAR_VIEW: (&str, &str) = ("far_view", "2:12,15:100,40:250,300:600,15:60");
 const FAR_WHOLE: (&str, &str) = ("far_whole", "4:48,300:8000,1500:6000,1000000:1000000,1000000:1000000");
+const MIDDLE: &str = "1:1125,2:400,12:100,13:60,4:525";
+const CONTACT: &str = "picture.directional_screen_space_shadow_quality";
 
 /// The rows of all groups, one after the other: a row's number is its place here.
 pub fn rows() -> impl Iterator<Item = &'static Row> {
@@ -466,13 +528,17 @@ mod tests {
             ("resolution", "960 x 544"),
             ("anti_aliasing", "XeSS + medium"),
             ("sharpness", "High"),
+            ("texture_sharpness", "Medium"),
+            ("texture_filtering", "8x"),
             ("motion_blur", "On"),
             ("dark_edges", "Sides only"),
             ("frame_generation", "2x"),
             ("frame_limit", "30"),
-            ("view_distance", "Medium"),
-            ("textures", "Full size"),
+            ("view_distance", "Long"),
+            ("textures", "Full size, finer far off"),
+            ("shadows", "Medium"),
             ("room_light", "Medium"),
+            ("gleam", "Soft"),
             ("mouse_speed", "1"),
             ("numbers", "Off"),
         ];

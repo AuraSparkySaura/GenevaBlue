@@ -1,5 +1,8 @@
 use super::*;
 
+/// PS_DistantWindowEmissivesDeferred ([`crate::barriers::Wait::DistantWindows`]).
+const DISTANT_WINDOWS: &str = "a09dcf112c9345a7";
+
 impl State {
     /// Indirect execution of a one-argument signature of `kind` (PC
     /// numbering: 0 draw, 1 indexed draw, 2 dispatch, 10 mesh dispatch) with
@@ -14,6 +17,9 @@ impl State {
         arguments: u64,
         count: Option<u64>,
     ) -> bool {
+        if kind == DISPATCH {
+            self.jobs = self.jobs.wrapping_add(1);
+        }
         // Skip before the argument clamp can mutate the indirect buffer.
         if crate::pipeline::is_skipped(self.pipeline as This) {
             #[cfg(feature = "diagnostics")]
@@ -161,6 +167,14 @@ impl State {
                 let l6 = list.raw().cast::<ID3D12GraphicsCommandList6>().ok()?;
                 (gpu % 4 == 0).then_some((groups, param, gpu, l6))
             });
+        if matches!(kind, DRAW | INDEXED) && p.stages.iter().any(|s| s.shader.hash == DISTANT_WINDOWS) {
+            // (Once after each of the title's jobs: a wait ends the block of records clamped together.)
+            let at = Some((list.id(), self.jobs));
+            if self.windows_waited != at {
+                self.windows_waited = at;
+                crate::barriers::wait(list, crate::barriers::Wait::DistantWindows);
+            }
+        }
         let (bounded, at) = {
             args.refresh(list, arguments, len, Ask::sized(Who::Indirect, len));
             if let Some((s, at)) = &counter {
@@ -375,6 +389,7 @@ impl State {
         self.note_views(list, kind == DISPATCH, Some(if parts.is_some() { None } else { Some((arguments, len)) }));
         if kind == DISPATCH {
             TOTALS.dispatched.fetch_add(1, Ordering::Relaxed);
+            self.gleam(list, p);
         } else {
             TOTALS.drawn.fetch_add(1, Ordering::Relaxed);
         }

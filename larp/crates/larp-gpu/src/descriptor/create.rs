@@ -163,7 +163,7 @@ pub(crate) extern "system" fn create_sampler(_: This, desc: *const [u32; 13], ha
 /// Device method 0x1e8.
 pub(crate) extern "system" fn create_sampler_x(_: This, desc: *const [u32; 27], handle: u64) {
     if let Some(desc) = words(desc) {
-        record(handle, View::ConsoleSampler(desc));
+        record(handle, View::ConsoleSampler(crate::sampler::taken(desc)));
     }
 }
 

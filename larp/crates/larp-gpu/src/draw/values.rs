@@ -226,6 +226,16 @@ impl State {
         }
     }
 
+    /// Where the card has the record a job for rays that missed goes by (`crate::gleam`), held by the list.
+    pub(super) fn look_of_pixels(&self, list: &HostList) -> Option<u64> {
+        let (slot, entry, byte) = crate::gleam::LOOK;
+        let bytes = 4 * crate::gleam::LOOK_WORDS as u64;
+        let at = self.shown_at(Place(slot, entry, byte), bytes)?;
+        let copy = crate::shadow::find(at, bytes).filter(|copy| copy.left(at) >= bytes)?;
+        list.hold_copy(&copy, (at, bytes));
+        Some(copy.gpu(at))
+    }
+
     /// The draw that sets the title's exposure is about to be recorded: its camera's settings (`crate::roomlight`).
     pub(super) fn note_camera(&self) {
         use crate::roomlight::{CAMERA_AT, CAMERA_WORDS};

@@ -42,6 +42,9 @@ Paths are those of the source folder.
     `apps/larp/src/hooks.rs`; VODKA names LarpCity #2563 as its source);
   - the model of how XeSS is used (`larp-gpu/src/xess.rs`);
   - audio work on several threads (`larp-hle/src/modules/audiowork.rs`; LarpCity #3858);
+  - the rain of wet weathers that carry none (`larp-hle/src/rain.rs`, `rain_fix` in `apps/larp/src/hooks.rs`): VODKA's
+    `rain.rs`, kGierek's rebase (#2326, first #1652) of Enlil's rain fix, based on KetcappDev's Larp Universal Rain Fix
+    (<https://github.com/KetcappDev/Larp-Universal-Rain-Fix>, `MIT`), its skies and modifiers by CUWF (#4407);
   - the cube array rule for the light profiles of far street lamps (`CUBE_ARRAYS` in
     `larp-shader/src/emit/lower.rs`), after VODKA's rule: credit PandaChanMan #1221, `GPL-3.0`.
 - **PengVIn**, by its maintainer and contributors, `GPL-3.0-or-later`: its keyboard and mouse scheme RICO
@@ -96,6 +99,9 @@ These parts are in the source and in the program.
 - **AMD address library** (addrlib, as shipped in Mesa): the texture layouts in `larp-formats/src/texture.rs` follow
   it:
   - Copyright (C) 2007-2026 Advanced Micro Devices, Inc. All rights reserved.
+- **Larp Universal Rain Fix** (<https://github.com/KetcappDev/Larp-Universal-Rain-Fix>): `larp-hle/src/rain.rs` is adapted from VODKA's module, which is
+  based on it:
+  - Copyright (c) 2026 Larp-Universal-Rain-Fix contributors
 - **Mesa, `aco_opcodes.py`** (tag mesa-22.3.0): the opcode names in `larp-shader/src/gfx10/opcodes.rs` are generated
   from it:
   - Copyright (c) 2018 Valve Corporation

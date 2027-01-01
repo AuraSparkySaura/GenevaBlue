@@ -5,6 +5,7 @@ impl State {
     /// (`DispatchX` with the hardware's `USE_THREAD_DIMENSIONS`), else
     /// thread groups.
     pub(crate) fn dispatch(&mut self, list: &HostList, x: u32, y: u32, z: u32, threads: bool) {
+        self.jobs = self.jobs.wrapping_add(1);
         if crate::pipeline::is_skipped(self.pipeline as This) {
             TOTALS.dropped.fetch_add(1, Ordering::Relaxed);
             crate::pipeline::note_direct_drop(self.pipeline as This);
@@ -130,6 +131,44 @@ impl State {
         {
             self.after_foreign(list);
         }
+        self.gleam(list, p);
+    }
+
+    /// geneva (`crate::gleam`): behind the two steps of the title's that it goes by, ours.
+    pub(super) fn gleam(&mut self, list: &HostList, p: &HostPipeline) {
+        use crate::gleam::*;
+        let [stage] = &p.stages[..] else { return };
+        let Some(which) = behind(&stage.shader.hash) else { return };
+        let recorded = match which {
+            Behind::Kept => match self.picture_at(KEPT_LIGHT) {
+                Some(light) => kept(list, light),
+                None => return not_known("the light the title keeps"),
+            },
+            Behind::Missed => {
+                match self.compute.get(WHICH) {
+                    Some(Root::Constants(c)) if c.first() == Some(&0) => {}
+                    Some(Root::Constants(c)) if !c.is_empty() => return,
+                    _ => return not_known("the number that says which rays"),
+                }
+                let Some(look) = self.look_of_pixels(list) else { return not_known("how a pixel looks into the world") };
+                let pictures = [DEPTH, RAYS, AWAY, LIGHT].map(|at| self.picture_at(at));
+                let [Some(depth), Some(rays), Some(away), Some(light)] = pictures else {
+                    return not_known(&format!("one of the four pictures ({:?})", pictures.map(|p| p.is_some())));
+                };
+                missed(list, &Pictures { depth, rays, away, light, look })
+            }
+        };
+        if recorded {
+            self.after_foreign(list);
+        }
+    }
+
+    /// The picture at a place of the table a job has in a root parameter.
+    fn picture_at<'a>(&self, (slot, at): (usize, u64)) -> Option<&'a windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+        use crate::descriptor::View;
+        let Some(&Root::Table(table)) = self.compute.get(slot) else { return None };
+        let (View::Shader(texture, _) | View::Unordered(texture, ..)) = crate::descriptor::view(table + at)? else { return None };
+        crate::resource::host_resource(texture as This)
     }
 
     /// The scene's depth, where the title's program there has it in its table.

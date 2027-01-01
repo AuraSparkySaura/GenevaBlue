@@ -118,6 +118,13 @@ pub fn world() -> f32 {
     f32::from_bits(WORLD.load(Relaxed)) * if NEARER.on() { 0.7 } else if FARTHER.on() { 1.0 / 0.7 } else { 1.0 }
 }
 
+/// geneva (1 Jan 2027), `far_least = <0 to 1>`: the share of it that is drawn however busy the card is. Without it the far world stood at its
+/// thinnest nine tenths of the time once pictures took over 50 ms, and came and went with the load. The flag `far_follows` leaves it out.
+fn far_least() -> f32 {
+    static FOLLOWS: crate::trial::Quick = crate::trial::Quick::new("far_follows");
+    if FOLLOWS.on() { 0.0 } else { larp_core::config::active().far_least.unwrap_or(0.0) }
+}
+
 /// How much of the far world the card has time for now ([`crate::beat::Room`]), an f32's bits.
 static FAR_ROOM: AtomicU32 = AtomicU32::new(0.5f32.to_bits());
 
@@ -131,7 +138,7 @@ pub fn far_room() -> f32 {
     } else if NONE.on() {
         0.0
     } else {
-        f32::from_bits(FAR_ROOM.load(Relaxed))
+        f32::from_bits(FAR_ROOM.load(Relaxed)).max(far_least())
     }
 }
 

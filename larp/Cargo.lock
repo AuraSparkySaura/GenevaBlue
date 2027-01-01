@@ -207,7 +207,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "larp"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -228,7 +228,7 @@ dependencies = [
 
 [[package]]
 name = "larp-core"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "thiserror",
@@ -237,11 +237,11 @@ dependencies = [
 
 [[package]]
 name = "larp-formats"
-version = "1.0.2"
+version = "1.0.3"
 
 [[package]]
 name = "larp-game"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "memchr",
  "zlib-rs",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "larp-gpu"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -269,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "larp-hle"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "blake3",
  "larp-core",
@@ -288,7 +288,7 @@ dependencies = [
 
 [[package]]
 name = "larp-loader"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "larp-pe"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "object",
  "thiserror",
@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "larp-pipeline"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "larp-shader"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "blake3",
  "larp-core",
@@ -335,7 +335,7 @@ dependencies = [
 
 [[package]]
 name = "larp-tracy"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "larp-core",
  "tracy-client",
@@ -433,7 +433,7 @@ checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
 
 [[package]]
 name = "plan"
-version = "1.0.2"
+version = "1.0.3"
 
 [[package]]
 name = "proc-macro2"
@@ -472,7 +472,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rico"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "thiserror",
  "tracing",

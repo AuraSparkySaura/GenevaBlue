@@ -283,9 +283,10 @@ fn town(dice: &mut Dice, at: [f32; 3]) -> Vec<Cuboid> {
 fn what_is_called_hidden_is_not_seen() {
     // (`LARP_TEST_SEEDS`: more places than the 24.)
     let places = std::env::var("LARP_TEST_SEEDS").ok().and_then(|n| n.parse().ok()).unwrap_or(24u64);
-    let of = |kind: usize| -> [usize; 4] {
+    const PARTS: usize = 3;
+    let of = |kind: usize, part: usize| -> [usize; 4] {
         let mut sums = [0usize; 4];
-        for seed in 0..places {
+        for seed in (part as u64..places).step_by(PARTS) {
             let mut d = Dice(0x9E37_79B9 * (seed + 1) + kind as u64 * 7919);
             let at = [d.of(-50.0, 50.0), d.of(-50.0, 50.0), if seed % 4 == 3 { d.of(6.0, 25.0) } else { 1.7 }];
             let boxes = town(&mut d, at);
@@ -313,8 +314,9 @@ fn what_is_called_hidden_is_not_seen() {
     };
     let all: Vec<[usize; 4]> = std::thread::scope(|s| {
         let of = &of;
-        let runs: Vec<_> = (0..4).map(|kind| s.spawn(move || of(kind))).collect();
-        runs.into_iter().map(|r| r.join().unwrap()).collect()
+        let runs: Vec<_> = (0..4 * PARTS).map(|i| s.spawn(move || of(i / PARTS, i % PARTS))).collect();
+        let parts: Vec<[usize; 4]> = runs.into_iter().map(|r| r.join().unwrap()).collect();
+        parts.chunks(PARTS).map(|p| [0, 1, 2, 3].map(|i| p.iter().map(|s| s[i]).sum())).collect()
     });
     larp_core::outln!(
         "still, turning, on foot, driving: [not seen, of those called hidden, called hidden with a pixel seen, called hidden when the whole \

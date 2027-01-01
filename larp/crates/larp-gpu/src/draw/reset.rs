@@ -64,6 +64,8 @@ impl State {
             tables_gone,
             upload_blocks,
             part,
+            jobs,
+            windows_waited,
             scratch,
             memo,
             input_vertex,
@@ -142,6 +144,7 @@ impl State {
         *tables_gone = false;
         upload_blocks.reuse();
         *part = 0;
+        (*jobs, *windows_waited) = (0, None);
         scratch.clear();
         memo.clear();
         *input_vertex = None;

@@ -15,6 +15,7 @@
 //! share, [`console`] which console model the title sees. Planned:
 //! `present` (swap chain).
 
+mod launcher;
 mod submitzones;
 pub mod framewaits;
 #[cfg(feature = "aftermath")]
@@ -84,6 +85,7 @@ mod checker;
 pub mod console;
 pub mod copyback;
 pub mod cover;
+pub mod gleam;
 pub mod cushion;
 #[cfg(feature = "diagnostics")]
 mod constcheck;
@@ -130,7 +132,7 @@ pub mod roomlight;
 pub mod root;
 pub mod rootsize;
 mod rt;
-mod sampler;
+pub mod sampler;
 pub mod shader_cache;
 pub mod shader_replace;
 pub mod sharpen;

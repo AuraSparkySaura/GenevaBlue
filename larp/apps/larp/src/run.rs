@@ -184,8 +184,10 @@ pub fn run(
     crate::hooks::settings(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::rain_by_place(&hash, image.base());
+    crate::hooks::rain_fix(&hash, image.base());
     crate::hooks::population(&hash, image.base());
     crate::hooks::picture_edges(&hash, image.base());
+    crate::hooks::texture_bias(&hash, image.base());
     crate::hooks::block_slots(&hash, image.base());
     crate::copyback::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     #[cfg(feature = "diagnostics")]

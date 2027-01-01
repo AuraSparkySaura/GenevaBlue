@@ -223,6 +223,34 @@ pub fn texture_drop() -> u32 {
     effective_drop(MEMORY.detail.load(Relaxed) as u32, pressure())
 }
 
+/// geneva (1 Jan 2027), `stream_finer = <levels>`, 0 to 1: what the square of a texture's distance is multiplied by where the title
+/// chooses the level it loads. The title loads for the size it draws at, one to two texels for a drawn point; the picture is enlarged
+/// after that, and with `finer_textures` more of them are asked for than are there. Each level here takes a thing for half as far away as it
+/// is. The nearest have their finest level anyway. What it costs is memory. The flags `stream_title` and `stream_level` have it at 0 and
+/// at 1.
+pub fn texture_reach() -> f32 {
+    static TITLE: crate::trial::Quick = crate::trial::Quick::new("stream_title");
+    static LEVEL: crate::trial::Quick = crate::trial::Quick::new("stream_level");
+    static ASKED: std::sync::LazyLock<f32> = std::sync::LazyLock::new(|| reach_of(larp_core::config::active().stream_finer.unwrap_or(0.0)));
+    if TITLE.on() {
+        1.0
+    } else if LEVEL.on() {
+        reach_of(1.0)
+    } else {
+        *ASKED
+    }
+}
+
+/// The thresholds stand four times apart, a level each.
+fn reach_of(levels: f32) -> f32 {
+    0.25f32.powf(levels.clamp(0.0, 2.0))
+}
+
+#[test]
+fn a_level_finer_is_half_the_distance() {
+    assert_eq!([reach_of(0.0), reach_of(0.5), reach_of(1.0)], [1.0, 0.5, 0.25]);
+}
+
 fn effective_drop(levels: u32, low: bool) -> u32 {
     levels.saturating_add(u32::from(low)).min(MOST_TEXTURE_DROP)
 }

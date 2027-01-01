@@ -539,6 +539,7 @@ impl Host {
             }
             RUNTIME.shown_in.store(hwnd.0 as usize, Ordering::Release);
             covers_from_the_start(hwnd);
+            crate::launcher::aside();
             let copy = self.new_list()?;
             copy.close();
             tracing::info!(

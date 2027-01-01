@@ -186,7 +186,7 @@ mod tests {
         assert!(matches!(console, Some(Console::SeriesS)));
         assert_eq!((stream_budget, card_budget), (None, Some(10000)));
         assert_eq!(title_args, ["-skipToIIS"]);
-        assert_eq!(p.picture.as_deref().unwrap().lines().count(), 3);
+        assert_eq!(p.picture.as_deref().unwrap().lines().count(), 9);
         // Every file it names is in the repository, under the same name beside the program in the ready folder.
         let lists = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../lists"));
         let named = [

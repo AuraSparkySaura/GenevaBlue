@@ -189,7 +189,9 @@ impl HostHeap {
         // used-resource entry names) read a wild address. Every slot starts
         // null instead.
         let started = std::time::Instant::now();
-        if let Err(e) = h.fill_null(kind, size) {
+        // (A sampler heap's slots past the title's have their plain sampler already, see above: until 1 Jan 2027 this took it away again, and
+        // skin with tattoos and make-up, which reads there, had its textures without smoothing.)
+        if let Err(e) = h.fill_null(kind, if sampler { count } else { size }) {
             tracing::warn!(error = %e, "host descriptor heap: its slots not made null");
         }
         tracing::debug!(ms = started.elapsed().as_millis(), "host descriptor heap: its slots made null");

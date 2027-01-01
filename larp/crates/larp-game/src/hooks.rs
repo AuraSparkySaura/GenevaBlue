@@ -626,6 +626,36 @@ pub struct RainByPlace {
     pub grid_len: usize,
 }
 
+/// geneva (1 Jan 2027): the title's table of weather kinds, the two that are active and its own word on how much it rains
+/// (`larp_hle::rain`, where the source of these places is named). All but the function are data, by offset in the image.
+#[derive(Debug, Clone, Copy)]
+pub struct WeatherRain {
+    /// The weather's update: picks the active kinds, once a frame while the world is not paused. It takes nothing and gives nothing back.
+    pub update: Function,
+    /// A pointer to the table of kinds, and how many there are.
+    pub kinds: usize,
+    pub count: usize,
+    /// The place in that table of the active kind and of the one it goes over to, and the share of the second (a float).
+    pub from: usize,
+    pub to: usize,
+    pub share: usize,
+    /// A float: how much it rains, in place of what the card's map has at the camera; negative: not set. And where the title keeps it
+    /// while it holds a scene still.
+    pub rain: usize,
+    pub rain_kept: usize,
+    /// A byte: a mission runs.
+    pub mission: usize,
+    /// A pointer to the atmospheres that missions and scenes have loaded; its second word is how many.
+    pub scenes: usize,
+    /// Kinds by a script, -1 for none: forced; laid over all others; gone over to; and a pair to go between.
+    pub forced: usize,
+    pub laid_over: usize,
+    pub gone_over_to: usize,
+    pub pair: [usize; 2],
+    /// Floats that are only told: the rain at the camera, the cover and the strength the card is given, wetness, puddles.
+    pub shown: [usize; 5],
+}
+
 /// Title functions the copy-back replacements call, by offset in the image.
 #[derive(Debug, Clone, Copy)]
 pub struct CopyBackCalls {
@@ -1359,6 +1389,7 @@ pub struct Hooks {
     pub heap_events: Option<HeapEvents>,
     pub rain_height_range: Option<RainHeightRange>,
     pub rain_by_place: Option<RainByPlace>,
+    pub weather_rain: Option<WeatherRain>,
     pub speech: Option<Speech>,
     pub population: Option<Population>,
     /// geneva (28 Dec 2026): where the picture's darkened rim is made from the hour's values.
@@ -2058,6 +2089,24 @@ const HOOKS: &[Hooks] = &[Hooks {
         overall: 0xAB4_A03C,
         grid: 0x848_E070,
         grid_len: 0x4000,
+    }),
+    weather_rain: Some(WeatherRain {
+        // push rsi; sub rsp, 50h.
+        update: Function { rva: 0x237_0F50, entry: &[0x56, 0x48, 0x83, 0xEC, 0x50], rip_relative: &[] },
+        kinds: 0xAB4_5EB8,
+        count: 0xAB4_5E80,
+        from: 0xAB4_6190,
+        to: 0xAB4_6194,
+        share: 0xAB4_6198,
+        rain: 0x9E6_FFD0,
+        rain_kept: 0x9E6_FFE0,
+        mission: 0x9E4_0E38,
+        scenes: 0x856_E340,
+        forced: 0xAB4_61CC,
+        laid_over: 0xAB4_6418,
+        gone_over_to: 0xAB4_61B0,
+        pair: [0xAB4_61E8, 0xAB4_61EC],
+        shown: [0xAB4_6204, 0x849_289C, 0x849_2B0C, 0xAB4_6228, 0xAB4_6230],
     }),
     speech: Some(Speech {
         // push r15, r14, r13 / push r15, r14, r12 / push r14, rsi, rdi, rbp, rbx.

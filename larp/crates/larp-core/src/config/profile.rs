@@ -211,10 +211,12 @@ options! {value,reference;
     clamp_budget: String = choice(value, "card|mapped")?;
     far_drop: String = checked(value,"distances")?;
     far_drop_when: String = choice(value, "always|trial")?;
+    far_least: f32 = bounded(value,0.0,1.0)?;
     far_plants: String = checked(value,"plants")?;
     far_view: String = checked(value,"view")?;
     far_whole: String = checked(value,"view")?;
     fg_min_fps: u32 = bounded(value,10,60)?;
+    finer_textures: f32 = bounded(value,0.0,1.0)?;
     flags_live: PathBuf = resolve(value,reference)?;
     flags_on: String = checked(value,"flags")?;
     fsr_restart_ms: u32 = bounded(value,1,60_000)?;
@@ -271,6 +273,7 @@ options! {value,reference;
     input_late: bool = flag(value)?;
     input_late_ms: u32 = bounded(value,1,60)?;
     menu_mouse: bool = flag(value)?;
+    minimise_launcher: bool = flag(value)?;
     mouse: bool = flag(value)?;
     mouse_dead: f32 = deadzone(value)?;
     mouse_speed: f32 = bounded(value,0.000000000000001,1.0e15)?;
@@ -288,6 +291,7 @@ options! {value,reference;
     pipeline_workers: usize = bounded(value,1,24)?;
     pix: bool = presence(value)?;
     present_size: String = choice(value, "first|window|default")?;
+    rain_fix: bool = flag(value)?;
     readback_once: bool = flag(value)?;
     retire_behind: u64 = bounded(value,1,2000)?;
     record: String = checked(value,"programs")?;
@@ -325,6 +329,7 @@ options! {value,reference;
     shader_replace: PathBuf = resolve(value,reference)?;
     shader_order: PathBuf = resolve(value,reference)?;
     room_light: f64 = bounded(value,0.0,1.0)?;
+    gleam: f64 = bounded(value,0.0,1.0)?;
     shader_save: PathBuf = resolve(value,reference)?;
     sharpening: String = checked(value,"sharp")?;
     skip_empty_lists: bool = flag(value)?;
@@ -348,11 +353,13 @@ options! {value,reference;
     steady_lock: u32 = bounded(value,3,8)?;
     steady_three: bool = flag(value)?;
     storage_aside: bool = flag(value)?;
+    stream_finer: f32 = bounded(value,0.0,1.0)?;
     streamed_final_check: bool = flag(value)?;
     subrender_workers: usize = bounded(value,5,8)?;
     sun_audit: bool = flag(value)?;
     sun_cascades: u32 = bounded(value,1,3)?;
     sun_low: bool = flag(value)?;
+    surface_filter: u32 = bounded(value,2,16)?;
     target_ms: f64 = bounded(value,10.0,500.0)?;
     target_min_pct: u32 = bounded(value,50,100)?;
     texture_detail: String = checked(value,"levels")?;
@@ -621,6 +628,14 @@ mod tests {
         let p = Profile::parse(Path::new("test"), "sound_list = D:/lists/draws.txt", None, |_, _| false).unwrap();
         assert_eq!(p.sound_list, Some(PathBuf::from("D:/lists/draws.txt")));
         assert!(Profile::parse(Path::new("test"), "sound_list =", None, |_, _| false).is_err());
+    }
+
+    #[test]
+    fn the_rain_cure_is_off_unless_set() {
+        assert_eq!(Profile::default().rain_fix, None);
+        for (text, on) in [("rain_fix = 1", true), ("rain_fix = 0", false)] {
+            assert_eq!(Profile::parse(Path::new("test"), text, None, |_, _| false).unwrap().rain_fix, Some(on));
+        }
     }
 
     #[test]

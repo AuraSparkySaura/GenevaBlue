@@ -213,7 +213,7 @@ fn the_card_places_every_draw_and_makes_its_triangles() {
             let low = if copies { dice.below(0x3F00) } else { IDS | dice.below(1 << 11) << 10 };
             let flags = k << 29 | u32::from(listed) << 28 | u32::from(copies) << 27 | low;
             let numbers = Numbers { family, flags: Some(12 + i as u32 % 2), places: [0x20, 0x10, 0x20] };
-            let of = Model { numbers, lists: 0, words: 0, picks: [Some(0), Some(1), Some(2)] };
+            let of = Model { numbers, lists: 0, words: 0, picks: [Some(0), Some(1), Some(2)], trees: false };
             let had = [(0x100 + 8 * model - 0x20) << 2, 0x800 << 2, flags];
             let x = match i {
                 40 => 70_000,

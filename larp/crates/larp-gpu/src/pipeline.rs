@@ -196,6 +196,17 @@ pub(crate) struct Translated {
     pub(crate) stores_views: bool,
 }
 
+/// geneva (1 Jan 2027): the engine's blur takes its count of pairs (offset and weight) from constants, and for the make-up in a mirror gives
+/// a view of fewer. The console reads 0 past a view's end; named by its place in the heap the view has none, so the blur's own constants
+/// behind it were taken for weights and the make-up spread over the whole face. These two get a view of the title's own size.
+const KEEPS_ITS_END: [&str; 2] = ["99c77b686a2d332c", "fd67a8f1ed9dbd52"];
+
+fn keep_ends(hash: &str, slots: &mut Vec<(u8, u32)>) {
+    if KEEPS_ITS_END.contains(&hash) && !slots.contains(&(0, 0)) {
+        slots.push((0, 0));
+    }
+}
+
 impl Translated {
     /// With its host code put apart; `cached`: the code is as the shader cache has it.
     fn sealed(mut self, cached: bool) -> Translated {
@@ -298,6 +309,7 @@ impl Shader {
                 match &mut done {
                     Ok(t) => {
                         larp_shader::emit::read_beside(&self.hash, &t.host.slot_views, &mut t.used);
+                        keep_ends(&self.hash, &mut t.host.slot_views);
                         let as_cached = t.host.dxil.as_ptr();
                         let applied = crate::shader_replace::apply(&self.hash, self.stage, &mut t.host);
                         if applied.is_none() {
@@ -414,6 +426,7 @@ impl Shader {
                 match done {
                     Ok(mut t) => {
                         larp_shader::emit::read_beside(&self.hash, &t.host.slot_views, &mut t.used);
+                        keep_ends(&self.hash, &mut t.host.slot_views);
                         let first = depth_first(&self.container);
                         let stores = t.stores || t.stores_images;
                         tracing::trace!(

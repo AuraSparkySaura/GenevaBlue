@@ -416,6 +416,7 @@ impl Quick {
 /// After every write of [`ACTIVE`] or [`KEPT`].
 fn changed() {
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::Release);
+    crate::sampler::flags_changed();
 }
 
 /// The trial under way and those kept.
@@ -506,8 +507,8 @@ fn may_keep(t: &Trial, all: &[Trial]) -> bool {
     // on for the whole run of 25 Dec: far small things dropped at 70% of their distance).
     // (Also the other flags that only take something away: the ranges capped (clutter), smoothing, room light, the last
     // smoothing and sharpening.)
-    const LOWERS_THE_LOOK: [&str; 15] = [
-        "nearer", "plants_old", "far_old", "far_none", "far_sharp", "clutter", "no_smooth", "no_room_light", "no_last_smooth",
+    const LOWERS_THE_LOOK: [&str; 17] = [
+        "nearer", "plants_old", "far_old", "far_none", "far_sharp", "clutter", "no_smooth", "no_room_light", "gleam_off", "gleam_less", "no_last_smooth",
         "no_last_sharp", "far_tight", "far_short_grass", "far_no_forests", "far_hard", "title_edges",
     ];
     if t.size().is_some() || t.each().any(|t| t.flags.iter().any(|f| LOWERS_THE_LOOK.contains(&f.as_str()))) {

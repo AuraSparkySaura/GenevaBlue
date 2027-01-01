@@ -1124,6 +1124,11 @@ pub(crate) enum Wait {
     CopyBetween,
     /// After a copy on the card.
     CopyAfter,
+    /// geneva (1 Jan 2027): before the indirect draw of the distant windows' light: the culling before it writes both its arguments and what
+    /// its programs read, and the title sets no barrier between. Far buildings' windows stayed white or flashed at night. (After VODKA.)
+    DistantWindows,
+    /// geneva (1 Jan 2027, `crate::gleam`): around and between steps of ours that write what the next one reads.
+    Steps,
     /// Before the byte dump's copies (`dump_draw_bytes`).
     #[cfg(feature = "diagnostics")]
     Dump,
@@ -1152,6 +1157,14 @@ impl Wait {
             Wait::CopyBefore => Global { sync: [SYNC_ALL_SHADING, SYNC_COPY], access: [ACCESS_COMMON, ACCESS_COMMON] },
             Wait::CopyBetween => Global { sync: [SYNC_COPY, SYNC_COPY], access: [ACCESS_COPY_SOURCE, ACCESS_COPY_DEST] },
             Wait::CopyAfter => Global { sync: [SYNC_COPY, SYNC_ALL], access: [ACCESS_COPY_DEST, ACCESS_COMMON] },
+            Wait::DistantWindows => Global {
+                sync: [SYNC_COMPUTE_SHADING, SYNC_EXECUTE_INDIRECT | SYNC_ALL_SHADING],
+                access: [ACCESS_UNORDERED_ACCESS, ACCESS_INDIRECT_ARGUMENT | ACCESS_SHADER_RESOURCE],
+            },
+            Wait::Steps => Global {
+                sync: [SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING],
+                access: [ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS | ACCESS_SHADER_RESOURCE],
+            },
             #[cfg(feature = "diagnostics")]
             Wait::Dump => Global { sync: [SYNC_ALL, SYNC_COPY], access: [ACCESS_COMMON, ACCESS_COMMON] },
         }
@@ -1164,6 +1177,8 @@ impl Wait {
             Wait::CopyBefore => "before a copy on the card",
             Wait::CopyBetween => "between the copies through a list buffer",
             Wait::CopyAfter => "after a copy on the card",
+            Wait::DistantWindows => "before the distant windows' light",
+            Wait::Steps => "between steps of the layer's",
             Wait::Dump => "before the dump's copies of the draw above",
         }
     }
@@ -1175,6 +1190,7 @@ impl Wait {
             Wait::CopyBefore => stats::SITE_COPY_BEFORE,
             Wait::CopyBetween => stats::SITE_COPY_BETWEEN,
             Wait::CopyAfter => stats::SITE_COPY_AFTER,
+            Wait::DistantWindows | Wait::Steps => stats::SITE_CLAMP_AFTER,
             Wait::Dump => stats::SITE_DUMP,
         }
     }

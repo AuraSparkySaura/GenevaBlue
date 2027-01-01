@@ -171,6 +171,10 @@ pub(crate) struct State {
     upload_blocks: Vec<UploadBlock>,
     /// The host lists the recording was continued on (cuts at waits).
     part: u64,
+    /// geneva: the title's dispatches in this list so far, and the host list and the number of them the wait before the distant windows'
+    /// light was last recorded at (`State::distant_windows`).
+    jobs: u32,
+    windows_waited: Option<(u64, u32)>,
     /// Vectors a bind fills and empties again ([`Scratch`]).
     scratch: Scratch,
     /// Host copies the list's draws found by address ([`Memo`]).

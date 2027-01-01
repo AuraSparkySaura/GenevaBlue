@@ -9,13 +9,16 @@
 //!
 //! What the title's model programs do for a triangle is one recipe in five forms, whatever the model: read in all 441
 //! programs seen, and checked against each of them lane by lane. `native/native.hlsl` has it as it is. So a row of
-//! lists (`crate::plain::rows`) has two jobs made ahead of it:
+//! lists (`crate::plain::rows`) has these jobs made ahead of it:
 //!
 //! - `places`, a group a draw: the groups of the draw, from the title's record where only the card knows them, where
 //!   its triangles go, and the five numbers of an indexed draw;
 //! - `corners`, a group for each group of all the draws: its triangles, as indices, into one buffer in which the rows
 //!   of a submission take places one behind another ([`places`]; each row's start waits for all that ran before it,
 //!   `crate::barriers::buffers_on`).
+//! - `trees`, only where the trial flag `near_first` is on (1 Jan 2027), a group for each draw of the title's far trees
+//!   ([`TREES`]): the same triangles into the same places again, the nearest tree's first. The title's culling lists them
+//!   in the order its lanes end, and the card leaves a hidden pixel out only behind what is drawn already.
 //!
 //! The draw itself is an indexed one with the numbers `places` wrote, by the stand-in's vertex and pixel programs. The
 //! file has what is particular to a program ([`Numbers`]); a program it does not name, and a draw whose record or
@@ -60,6 +63,13 @@ const SIZE: u64 = AT_INDICES as u64 + MOST as u64 * GROUP as u64;
 const ENTRY: usize = 8;
 /// The record buffers a dispatch of `places` reads.
 const RECORDS: usize = 4;
+/// The bit of an entry's first word that asks for its triangles near to far (`native.hlsl`, `trees`).
+const NEAR_FIRST: u32 = 1 << 6;
+/// The model programs of the title's far trees: flat cards, sixteen a copy of their model, each a tree of a list. `trees`
+/// finds their other tables by where the two in the file are, as read in the text of each of these. (The fourth there is,
+/// c89489afd89ee7f0, has the same numbers in the file; its text was not read, so it stays as it is.)
+const TREES: [&str; 3] = ["45f081396c2c59ba", "0bd4d80ad23b106b", "63083c777948927a"];
+const TREES_NUMBERS: Numbers = Numbers { family: 3, flags: Some(13), places: [24, 688, 0] };
 
 /// geneva (27 Dec 2026): the groups a row has room for beyond those it asked for ([`Natives::room_asked`]) at the least: twice the
 /// largest record there is, so that records of more than their share still find room.
@@ -185,6 +195,8 @@ pub(crate) struct Model {
     pub(crate) words: u32,
     /// Which of its words name the model's table and the draw's, and are the flags.
     picks: [Option<u32>; 3],
+    /// It draws the title's far trees: their triangles may go near to far ([`TREES`]).
+    trees: bool,
 }
 
 /// The words of the title's user data that every model program has its tables in: the draw's, the model's.
@@ -207,7 +219,8 @@ impl Model {
         let picks = [pick(MODELS), pick(DRAWS), numbers.flags.and_then(pick)];
         // (Each it needs must be there: the draw's table only for the copies.)
         let there = picks[0].is_some() && (picks[1].is_some() || numbers.family < 3) && picks[2].is_some() == numbers.flags.is_some();
-        there.then_some(Model { numbers, lists, words, picks })
+        let trees = TREES.contains(&hash) && numbers == TREES_NUMBERS;
+        there.then_some(Model { numbers, lists, words, picks, trees })
     }
 
     /// The entry of a draw with the words `had`, whose tables' lists are the view at heap slot `lists`.
@@ -325,7 +338,12 @@ impl Natives {
             return Err(Left::Room);
         }
         let at = self.room().ok_or(Left::Room)?;
-        let entry = model.entry(had, lists, groups, at).ok_or(Left::Words)?;
+        let mut entry = model.entry(had, lists, groups, at).ok_or(Left::Words)?;
+        static NEAR: crate::trial::Quick = crate::trial::Quick::new("near_first");
+        if model.trees && NEAR.on() {
+            entry[0] |= NEAR_FIRST;
+            SORTED[0].fetch_add(1, Relaxed);
+        }
         let record = if let Groups::Record { buffer, .. } = groups { buffer } else { 0 };
         if self.heaps.is_none() {
             self.heaps = Some((names, heaps()));
@@ -370,6 +388,8 @@ pub(crate) struct Pool {
     root: ID3D12RootSignature,
     places: ID3D12PipelineState,
     corners: ID3D12PipelineState,
+    /// None where the device did not take it: the far trees then stay in the order `corners` made them.
+    trees: Option<ID3D12PipelineState>,
     pub(crate) draw: ID3D12CommandSignature,
     dispatch: ID3D12CommandSignature,
 }
@@ -401,6 +421,7 @@ impl Pool {
     pub(crate) fn new(device: &ID3D12Device, buffer: ID3D12Resource) -> windows::core::Result<Pool> {
         static PLACES: &[u8] = include_bytes!("native/places.compute.dxil");
         static CORNERS: &[u8] = include_bytes!("native/corners.compute.dxil");
+        static NEARER: &[u8] = include_bytes!("native/trees.compute.dxil");
         let root = root(device)?;
         // SAFETY: plain object creation from descriptions that live over their calls.
         unsafe {
@@ -426,10 +447,14 @@ impl Pool {
                 crate::passes::signature(&made, kind.0 as u32);
                 Ok::<_, windows::core::Error>(made)
             };
+            let trees = job(NEARER).inspect_err(|e| {
+                tracing::warn!(error = %e, "native models: the program that puts far trees near to far could not be made, near_first does nothing");
+            });
             Ok(Pool {
                 gpu: buffer.GetGPUVirtualAddress(),
                 places: job(PLACES)?,
                 corners: job(CORNERS)?,
+                trees: trees.ok(),
                 draw: signature(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED, ARGS)?,
                 dispatch: signature(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH, 12)?,
                 buffer,
@@ -484,13 +509,25 @@ struct Laid {
     batches: Vec<(u32, Vec<u64>)>,
     /// Some draw's groups are in a record.
     records: bool,
+    /// The draws whose triangles go near to far: their entries' numbers stand behind the groups'.
+    trees: u32,
+}
+
+impl Laid {
+    /// The byte in the words of the numbers of the entries that go near to far.
+    fn trees_at(&self) -> u32 {
+        (self.entries * ENTRY as u32 + self.known * 2) * 4
+    }
 }
 
 fn lay<'a>(drawn: impl Iterator<Item = &'a Drawn>, base: u32) -> Laid {
     let mut laid = Laid::default();
-    let mut groups = Vec::new();
+    let (mut groups, mut trees) = (Vec::new(), Vec::new());
     for d in drawn {
         let (mut entry, i) = (d.entry, laid.entries);
+        if entry[0] & NEAR_FIRST != 0 {
+            trees.push(i);
+        }
         if laid.batches.is_empty() {
             laid.batches.push((i, Vec::new()));
         }
@@ -517,6 +554,8 @@ fn lay<'a>(drawn: impl Iterator<Item = &'a Drawn>, base: u32) -> Laid {
         laid.entries += 1;
     }
     laid.words.append(&mut groups);
+    laid.trees = trees.len() as u32;
+    laid.words.append(&mut trees);
     laid
 }
 
@@ -641,6 +680,14 @@ impl Row {
                 set(words(0, AT_GROUPS, base + laid.known));
                 list.ExecuteIndirect(&pool.dispatch, 1, &pool.buffer, u64::from(AT_COUNTS) + 12, None, 0);
             }
+            // (Behind both, which are not to write there any more.)
+            if let Some(trees) = pool.trees.as_ref().filter(|_| laid.trees != 0) {
+                crate::barriers::placed_ahead(list)?;
+                list.SetPipelineState(trees);
+                list.SetComputeRootShaderResourceView(2, self.feed);
+                set(words(0, laid.trees_at(), base));
+                list.Dispatch(laid.trees, 1, 1);
+            }
         }
         COUNTS[3].fetch_add(1, Relaxed);
         Ok(())
@@ -658,6 +705,7 @@ struct Back {
     buffer: ID3D12Resource,
     data: *const u32,
     last: [u32; 2],
+    trees: [u32; 6],
 }
 
 // SAFETY: a mapped readback buffer, read once its submission has finished.
@@ -676,14 +724,14 @@ pub(crate) fn counts_back(list: &ID3D12GraphicsCommandList, pool: &Pool, (number
         let mut data = std::ptr::null_mut();
         // SAFETY: a live readback buffer, mapped for its whole life.
         unsafe { buffer.Map(0, None, Some(&mut data))? };
-        *back = Some(Back { number: 0, buffer, data: data.cast(), last: [0; 2] });
+        *back = Some(Back { number: 0, buffer, data: data.cast(), last: [0; 2], trees: [0; 6] });
     }
     let Some(b) = back.as_mut().filter(|b| b.number <= finished) else {
         return Ok(());
     };
     if b.number != 0 {
-        // SAFETY: the copy has run: eight words.
-        let now: [u32; 8] = std::array::from_fn(|i| unsafe { b.data.add(i).read_volatile() });
+        // SAFETY: the copy has run: twelve words.
+        let now: [u32; 12] = std::array::from_fn(|i| unsafe { b.data.add(i).read_volatile() });
         for (i, k) in [1, 2].into_iter().enumerate() {
             let more = now[k].wrapping_sub(b.last[i]);
             COUNTS[4 + i].fetch_add(u64::from(more), Relaxed);
@@ -696,11 +744,15 @@ pub(crate) fn counts_back(list: &ID3D12GraphicsCommandList, pool: &Pool, (number
         COUNTS[6].fetch_max(u64::from(now[3]), Relaxed);
         COUNTS[7].fetch_add(u64::from(now[3]), Relaxed);
         COUNTS[8].fetch_add(1, Relaxed);
+        for (i, last) in b.trees.iter_mut().enumerate() {
+            SORTED[1 + i].fetch_add(u64::from(now[6 + i].wrapping_sub(*last)), Relaxed);
+            *last = now[6 + i];
+        }
     }
     b.number = number;
     crate::barriers::copied_ahead(list)?;
-    // SAFETY: an open list; 32 bytes of live buffers.
-    unsafe { list.CopyBufferRegion(&b.buffer, 0, &pool.buffer, u64::from(AT_COUNTS), 32) };
+    // SAFETY: an open list; 48 bytes of live buffers.
+    unsafe { list.CopyBufferRegion(&b.buffer, 0, &pool.buffer, u64::from(AT_COUNTS), 48) };
     Ok(())
 }
 
@@ -708,6 +760,12 @@ pub(crate) fn counts_back(list: &ID3D12GraphicsCommandList, pool: &Pool, (number
 /// counts: records of too many groups, draws without room, the most groups a row placed, those of all rows looked at,
 /// and how many these were. Then the draws left to the ways before ([`Left`]).
 static COUNTS: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+
+/// Draws of the title's far trees asked for near to far (the trial flag `near_first`); then, from the same looks at the
+/// card's counts (`native.hlsl`, `trees`), those it put so, the trees in them, those with trees that it left as they were
+/// (another model), and what tells whether that can pay: how deep the boxes of the first ones are along the view, all added
+/// up; those that follow another of their view; and those of them that stand wholly in front of it.
+static SORTED: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
 /// Why a draw is not made so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -754,6 +812,25 @@ pub(crate) fn report(frames: f64) {
     let anew = ANEW.load(Relaxed);
     let anew = (anew - LAST_ANEW.swap(anew, Relaxed)) as f64 / frames;
     tracing::info!("native models: {anew:.1} rows a frame began the index memory anew within their submission");
+    static LAST_SORTED: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+    let sorted: [f64; 7] = std::array::from_fn(|i| {
+        let now = SORTED[i].load(Relaxed);
+        (now - LAST_SORTED[i].swap(now, Relaxed)) as f64 / frames
+    });
+    if sorted[0] > 0.0 {
+        tracing::info!(
+            "native models near to far a frame (near_first): {:.1} draws of far trees asked for; the card put {:.1} in order, with {:.0} \
+             trees in boxes {:.0} deep along the view, and left {:.1} with trees as they were; of {:.1} that follow another of their \
+             view {:.1} stand wholly in front of it",
+            sorted[0],
+            sorted[1],
+            sorted[2],
+            if sorted[1] > 0.0 { sorted[4] / sorted[1] } else { 0.0 },
+            sorted[3],
+            sorted[5],
+            sorted[6]
+        );
+    }
     tracing::info!(
         "native models left a frame: {:.0} without a stand-in, {:.0} of programs not in the file, {:.0} may have changed, {:.0} behind \
          copied constants, {:.0} of another heap, {:.0} no room, {:.0} without a word",
@@ -769,6 +846,8 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod card;
+#[cfg(test)]
+mod trees;
 
 #[cfg(test)]
 mod tests {
@@ -799,6 +878,7 @@ mod tests {
             lists: 3,
             words: 0,
             picks: [Some(1), Some(0), Some(4)],
+            trees: false,
         };
         let had = [0x100, 0x200, 7, 7, 0xF800_0001];
         let known = model.entry(&had, 0x1_2345, Groups::Known(9), 640).unwrap();
@@ -828,6 +908,24 @@ mod tests {
         let further = lay([drawn(2), asked(7, 48), drawn(3)].iter(), 100);
         assert_eq!([further.words[7], further.words[2 * ENTRY + 7], further.known], [100, 102, 5]);
         assert_eq!(further.words[3 * ENTRY..], laid.words[3 * ENTRY..]);
+    }
+
+    #[test]
+    fn a_row_names_its_far_trees_behind_its_groups() {
+        let near = |mut d: Drawn| {
+            d.entry[0] |= NEAR_FIRST;
+            d
+        };
+        let laid = lay([drawn(2), near(asked(7, 48)), drawn(1), near(drawn(3)), asked(8, 0)].iter(), 50);
+        assert_eq!((laid.entries, laid.known, laid.trees), (5, 6, 2));
+        assert_eq!(laid.words[laid.trees_at() as usize / 4..], [1, 3]);
+        // (What the other jobs read is as without them, but for the bit.)
+        let plain = lay([drawn(2), asked(7, 48), drawn(1), drawn(3), asked(8, 0)].iter(), 50);
+        let mut without = laid.words[..laid.words.len() - 2].to_vec();
+        without[ENTRY] &= !NEAR_FIRST;
+        without[3 * ENTRY] &= !NEAR_FIRST;
+        assert_eq!((&without, &laid.batches), (&plain.words, &plain.batches));
+        assert_eq!((plain.trees, plain.trees_at()), (0, laid.trees_at()));
     }
 
     #[test]
@@ -876,7 +974,8 @@ mod tests {
 
     #[test]
     fn numbers_never_share_a_place_and_come_back() {
-        let model = Model { numbers: Numbers { family: 0, flags: None, places: [0; 3] }, lists: 0, words: 0, picks: [Some(0), None, None] };
+        let model =
+            Model { numbers: Numbers { family: 0, flags: None, places: [0; 3] }, lists: 0, words: 0, picks: [Some(0), None, None], trees: false };
         let heaps = || ([None, None], 0);
         let (mut a, mut b) = (Natives::default(), Natives::default());
         let mut seen = std::collections::HashSet::new();

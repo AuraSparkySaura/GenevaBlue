@@ -12,7 +12,7 @@ The title's own processor code runs as it is. geneva stands in for the console's
 | Picture | 960x544 drawn, enlarged to the window by Intel XeSS. No ray tracing |
 | Speed with frame generation 2x, as it starts (2.3 hours in the world, 1.0.1) | in the middle 15 pictures drawn and 31 shown a second; slowest 1%: 12 drawn, 24 shown |
 | Speed without it (5 h 46 min, one build earlier) | in the middle 19 a second; slowest 1%: 14 |
-| This version | passed its tests, not played yet. 1.0.1 was played for 2.5 hours here without a fault |
+| This version | passed its tests, not played yet. 1.0.2 was played for 4 hours 20 minutes in one go here without a fault |
 | Other PCs | on one the version before this stood still for good at the first scene of the world ([known faults](#known-faults)). Other cards: see [Another weak PC](#another-weak-pc) |
 | Aim, not reached | 30 drawn pictures a second with the look as it is, the slowest 1% at 20 or more |
 
@@ -47,12 +47,13 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 | It closes while it makes shaders | Start it again: it goes on where it was. If memory ran out, set `pipeline_workers = 2` |
 | A launcher says that a DLL or the Visual C++ runtime is missing (0xC0000135), and it is installed | Look at the last line of its details. If it names `game_scarlett_master.exe`, the launcher starts the title itself in place of geneva: set the executable to `app\geneva.exe` ([With a launcher](#with-a-launcher)) |
 | "device removed" or 0x887A0006: Windows took the card away | One change at a time: put `#` before `checks_off` in `lists\live.txt`, then `list_cut = 128`, then `compute_queue = 0` |
+| The launcher's window goes down to the taskbar when the title appears | geneva does that: a launcher that stays open behind the title goes on drawing, and here that cost 5 to 9 ms a picture. `minimise_launcher = 0` leaves it where it is |
 | The picture lags or tears in fast turns | That is frame generation. F4 switches it off |
-| The picture stands still for good | Wait half a minute, then end geneva in the Task Manager. If Intel's frame generation had only just begun, the settings window says so at the next start: choose Off there. Please send us the report and the small file `stalls.log` from the folder `data` (with ViceLauncher `app\data`): it says who waited for whom |
+| The picture stands still for good | Wait half a minute, then end geneva in the Task Manager. Look whether your graphics driver is as new as the one named at the top. If Intel's frame generation had only just begun, the settings window says so at the next start: choose Off there. Please send us the report and the small file `stalls.log` from the folder `data` (with ViceLauncher `app\data`): it says who waited for whom |
 | You want to begin from nothing | Delete the folder `cache`. Your saves are in the folder `data` |
 | You want it gone | Delete geneva's folder (your saves are in it, in `data`). Only Intel's driver keeps a cache file of its own, as for every program |
 
-A window with the settings most people change opens before every start: resolution, anti-aliasing, sharpness, frame generation, frame rate limit, view distance, textures, borderless and a few more, each with what it costs. What you change is kept beside your saves and stays when geneva is updated. If you switched the window off, hold Shift while geneva starts, or run `play.cmd settings`.
+A window with the settings most people change opens before every start: resolution, anti-aliasing, sharpness of the picture and of the textures, shadows, frame generation, frame rate limit, view distance, textures, borderless and a few more, each with what it costs. What you change is kept beside your saves and stays when geneva is updated. If you switched the window off, hold Shift while geneva starts, or run `play.cmd settings`.
 
 Everything else is in `settings.ini`, each group with its reason. A key may stand there once: change its line, do not add a second one.
 
@@ -123,6 +124,10 @@ Least memory free in that run: 5.0 GB; with frame generation 5.2 GB.
 | What | Why | What it gave |
 |---|---|---|
 | Drawn at 960x544 and enlarged by XeSS, edges and sharpness done in one last pass at the window's size | A pixel costs about 40 ns here | 21 ms go into this size (reckoned); 832x464 would save 5.6 more, 720x400 9.4 (F7) |
+| Textures of surfaces are taken finer than 960x544 needs (`finer_textures`), and smoothed over more points where they are seen at a low angle (`surface_filter`) | The title asks for the finer ones in a field of its samplers that this program did not read up to 1.0.2: roads, walls, clothes and faces were up to two levels too soft. XeSS makes detail of them, as Intel advises | a clearer picture; the price is not measured yet |
+| Finer textures are loaded farther out (`stream_finer`) | The title loads them for the small size it draws at, so the line above could show only a part of them beyond the first metres | not measured yet |
+| Half of the far world is drawn however busy the card is (`far_least`) | It followed what the card had left, and most of the time that was nothing: far houses, trees and grass stood at their thinnest, and came and went | not measured yet; the whole far world against the thinnest one is 2 to 7.5 ms by day |
+| Some of the title's own options are a step up (`picture.` lines) | Finer shadows of the sun, hills that throw theirs farther, sharper people and cars: they cost next to nothing at this size | not measured yet; the finer shadows of the sun alone made no difference |
 | The title's many command lists are played into one (`one_list`) | The end of a list costs 20 to 65 microseconds, and there were about 300 a picture | 7.4, later 2.6 more |
 | Barriers name what they wait for (`arc_named_waits`) | The general kind makes this driver empty the card's cache, about 100 times a picture | 2.05 |
 | Checks of neighbouring lists are done together (`join`) | Each check was a stop of its own | 4.8, later 9.2 |
@@ -133,6 +138,7 @@ Least memory free in that run: 5.0 GB; with frame generation 5.2 GB.
 | Far things stay as long as they are large enough to see, and fade (`far_view`, `far_whole`) | Fixed distances made houses and trees pop | the far world follows what the card has left |
 | Slowly changing light is renewed in two pictures of six (`pair_shaders`) | It costs the same every time and hardly changes | 1.2 (one trial while walking, so weak) |
 | No ray tracing, and a little light for rooms in its place (`rt = off`, `room_light`) | One traced ray costs far more than the card has; without any, rooms were black | F2 and F3 change it |
+| What shines mirrors the last picture's light, not the open sky (`gleam`) | Every ray that leaves the screen brought back the sky: the back of a car shone blue over a dark road | 0.5 ms in a test on its own; not measured in play yet |
 | Frame generation by Intel's XeSS (`frame_generation = 2x`) | The rest of the way to a smooth picture | 21.5 drawn became 17.6 drawn and 35 shown. It costs 10.3 ms and 0.6 GB, and the answer to your hands is that of the drawn pictures. F4 |
 | Intel's frame generation sets itself up beside the title | At its first start it makes programs of its own. That was inside the title's first picture: 18 seconds here, more than 30 on another PC, and after 30 the title takes itself for hung and ends. It made more of them at the first scene of the world, where the picture stood for 9.5 seconds here and for 36 on battery: those are made in the set up now too | a first start that gets through, and the title loads meanwhile |
 | The crash recorder notes only our own labels (`dred_labels_only`) | Microsoft's recorder at full detail is part of every picture | 82.6 to 70.6 (two runs compared) |
@@ -144,6 +150,8 @@ Least memory free in that run: 5.0 GB; with frame generation 5.2 GB.
 |---|---|
 | The console's shader code is decoded and written anew as DXIL (`larp/crates/larp-shader`) | Its programs are compiled for the console's card. There is no source |
 | Rules for programs whose 64 threads work as one (`emit/by_hash.rs`) | This card runs 8, 16 or 32 at a time, many other PC cards 32. A program that asks "has any of us 64 ..." gives half results if it is only cut in two. Either one PC thread carries two of the console's, or two groups exchange their answers |
+| Programs that write to targets with a gap between them get their outputs numbered anew (`emit/by_hash/code.rs`) | The console counts its outputs without the gap. Skin with make-up and tattoos lost one of them |
+| Wet weathers of free play get the rain and the sky of the title's own drizzle, rain or storm (`rain_fix`) | Several wet kinds carry no rain in the title's data, and the map of the clouds that is asked for it stays empty here: it thundered without a drop. Missions, scenes and weathers a script picks stay as they are |
 | Rays are taken out by the translator (`emit/sites/no_rays.rs`) | The title's own code has an answer for "nothing was hit". One rule makes 64 programs take it |
 | Indirect work is checked before the card reads it (`indirect`, `clamp_*`) | The title asks for work whose size the card finds out by itself. An oversized request loses the card |
 | Long command lists are cut (`list_cut`), command memory is kept (`command_memory`) | Without either this card hung or was lost within seconds or hours. All 22 losses with an address were at the first use of new command memory |
@@ -219,8 +227,8 @@ Leave about 4 GB of memory free: at 1 to 2 GB free pictures took 65 ms and more 
 ## Known faults
 
 - 30 drawn pictures a second are not reached. Heavy roads by the sea and forests seen from high up are the slowest places.
-- Rain can come without puddles, and sometimes without drops.
-- New in this version, and not seen at work yet: the light of rooms follows the title's camera (halls without windows could burn out white by day), the phone's screen should be readable by day (in the evening it is), and in widespread rain drops should fall where the title's own rain map stays dry.
+- Not looked at in play yet: the drops and puddles of the rain that wet weathers bring now (`rain_fix`), and what shines (`gleam`).
+- Not seen at work yet: the light of rooms follows the title's camera (halls without windows could burn out white by day), and the phone's screen should be readable by day (in the evening it is).
 - A dark ragged edge under and round cars.
 - A murky screen under water.
 - White speckle on sunlit roofs, a grid of bright dots in blurred backgrounds of close-ups, a washed-out mini-map, soft faces in crowds, black mirrors.
@@ -281,7 +289,7 @@ The first fetches Microsoft's Direct3D runtime and Intel's XeSS from their maker
 
 ## Credits and licence
 
-geneva is free software under the [GNU General Public License, version 3 or later](LICENSE), without any warranty. It is a modified version of **VIctory** by Marvisak and contributors, with parts from **LarpCity**, **cnf-larp-arc-b580**, **larp-battlemage**, **larp-more-better**, **VODKA**, **PengVIn** (keyboard and mouse) and **Darner**, and with **FFmpeg**'s sound decoder as the model for ours. [NOTICES.md](NOTICES.md) says which part came from whom. Without them there would be nothing here to make quicker.
+geneva is free software under the [GNU General Public License, version 3 or later](LICENSE), without any warranty. It is a modified version of **VIctory** by Marvisak and contributors, with parts from **LarpCity**, **cnf-larp-arc-b580**, **larp-battlemage**, **larp-more-better**, **VODKA**, **PengVIn** (keyboard and mouse) and **Darner**, with the rain of **Larp Universal Rain Fix** by way of VODKA, and with **FFmpeg**'s sound decoder as the model for ours. [NOTICES.md](NOTICES.md) says which part came from whom. Without them there would be nothing here to make quicker.
 
 XeSS is Intel's and the Direct3D 12 runtime Microsoft's, each under its own licence; they are only in the ready package.
 

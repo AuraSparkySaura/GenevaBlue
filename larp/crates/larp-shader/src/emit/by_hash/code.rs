@@ -786,5 +786,108 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
     // then kept "in shadow" and stood there as black squares. `v_and_b32 v6, 64, v6`, the tile's hair bit, becomes
     // `v_and_b32 v6, 0, v6`: every tile is done here.
     Code { len: 35712, fnv: 0xb6e6_48d7_6401_6f9a, from: 0x9c, to: 0xa0, every_host: true, words: &[0x360C_0C80] },
+    // geneva (1 Jan 2027): skin with make-up, tattoos and dirt. These programs write to targets with a gap between them (0 and 2, say), and
+    // their console exports are numbered without it (0 and 1): the second value was dropped, or went to the wrong target. The word in front
+    // of the first export jumps to the empty room behind the program, where the same exports stand with the targets they belong to.
+    // (Found by what VODKA and larp-battlemage do for the whole family; these eight are the ones in use.)
+    // PS_DecorationBlend_0010 (0d1575a396dfe513)
+    Code { len: 3712, fnv: 0x5dbd_a56c_0585_2332, from: 0xda4, to: 0xda8, every_host: true, words: &[0xBF82_000E] },
+    Code {
+        len: 3712,
+        fnv: 0x5dbd_a56c_0585_2332,
+        from: 0xde0,
+        to: 0xdf4,
+        every_host: true,
+        words: &[0xF800_000F, 0x0504_0302, 0xF800_182F, 0x0908_0706, 0xBF81_0000],
+    },
+    // PS_DecorationBlend_1000 (b7cfd8dda91ebb6b)
+    Code { len: 3712, fnv: 0x7f16_e0c3_290f_742d, from: 0xdc4, to: 0xdc8, every_host: true, words: &[0xBF82_000E] },
+    Code {
+        len: 3712,
+        fnv: 0x7f16_e0c3_290f_742d,
+        from: 0xe00,
+        to: 0xe14,
+        every_host: true,
+        words: &[0xF800_000F, 0x0504_0302, 0xF800_184F, 0x0908_0706, 0xBF81_0000],
+    },
+    // PS_DecorationBlend_1010 (280967ad158cee0b): a branch lands on its first export
+    Code { len: 4032, fnv: 0xb7f2_3f75_c60d_df0a, from: 0xeb8, to: 0xebc, every_host: true, words: &[0xBF85_001B] },
+    Code { len: 4032, fnv: 0xb7f2_3f75_c60d_df0a, from: 0xed0, to: 0xed4, every_host: true, words: &[0xBF82_0014] },
+    Code {
+        len: 4032,
+        fnv: 0xb7f2_3f75_c60d_df0a,
+        from: 0xf24,
+        to: 0xf44,
+        every_host: true,
+        words: &[0x0E00_0700, 0xF800_000F, 0x0500_0102, 0xF800_002F, 0x1716_1514, 0xF800_184F, 0x0F0E_0D0C, 0xBF81_0000],
+    },
+    // PS_DecorationBlend_1011 (22d21ee7c2852275)
+    Code { len: 4480, fnv: 0x8102_96aa_241c_e21c, from: 0x108c, to: 0x1090, every_host: true, words: &[0xBF82_001A] },
+    Code {
+        len: 4480,
+        fnv: 0x8102_96aa_241c_e21c,
+        from: 0x10f8,
+        to: 0x1120,
+        every_host: true,
+        words: &[0x7E2A_02F2, 0xF800_000F, 0x0500_0102, 0xF800_001F, 0x1508_0706, 0xF800_002F, 0x1A19_1817, 0xF800_184F, 0x1211_100F, 0xBF81_0000],
+    },
+    // PS_BakeDecorations_0010 (519f4440b7429d67)
+    Code { len: 3648, fnv: 0x66fb_44bf_3437_9168, from: 0xd64, to: 0xd68, every_host: true, words: &[0xBF82_000E] },
+    Code {
+        len: 3648,
+        fnv: 0x66fb_44bf_3437_9168,
+        from: 0xda0,
+        to: 0xdb4,
+        every_host: true,
+        words: &[0xF800_000F, 0x0504_0302, 0xF800_182F, 0x0B0A_0908, 0xBF81_0000],
+    },
+    // PS_BakeDecorations_1000 (2b513c8ea407f169)
+    Code { len: 3648, fnv: 0x83a0_6902_40b2_788b, from: 0xd84, to: 0xd88, every_host: true, words: &[0xBF82_000E] },
+    Code {
+        len: 3648,
+        fnv: 0x83a0_6902_40b2_788b,
+        from: 0xdc0,
+        to: 0xdd4,
+        every_host: true,
+        words: &[0xF800_000F, 0x0504_0302, 0xF800_184F, 0x0B0A_0908, 0xBF81_0000],
+    },
+    // PS_BakeDecorations_1010 (2cdb8b7466ba0b3f): a branch lands on its first export
+    Code { len: 3968, fnv: 0x0ec9_98e6_fc34_4d3f, from: 0xe78, to: 0xe7c, every_host: true, words: &[0xBF82_0021] },
+    Code { len: 3968, fnv: 0x0ec9_98e6_fc34_4d3f, from: 0xeac, to: 0xeb0, every_host: true, words: &[0xBF82_0014] },
+    Code {
+        len: 3968,
+        fnv: 0x0ec9_98e6_fc34_4d3f,
+        from: 0xf00,
+        to: 0xf1c,
+        every_host: true,
+        words: &[0xF800_000F, 0x0500_0302, 0xF800_002F, 0x1817_1615, 0xF800_184F, 0x100F_0E0D, 0xBF81_0000],
+    },
+    // PS_BakeDecorations_1011 (e7f47e8e6a050839)
+    Code { len: 4480, fnv: 0x4ff3_184b_86ac_ae41, from: 0x1060, to: 0x1064, every_host: true, words: &[0xBF82_001B] },
+    Code {
+        len: 4480,
+        fnv: 0x4ff3_184b_86ac_ae41,
+        from: 0x10d0,
+        to: 0x10f8,
+        every_host: true,
+        words: &[0x7E18_02F2, 0xF800_000F, 0x0500_0302, 0xF800_001F, 0x0C0E_0D0F, 0xF800_002F, 0x1B1A_1918, 0xF800_184F, 0x1312_1110, 0xBF81_0000],
+    },
+    // CS_GenerateRayCoords (022eb4531da1421b). The fog's picture is worked on in tiles of 4x4 threads, and each group of 8x8 lists its four. Where
+    // the picture is no whole number of groups, tiles outside it were listed too and took places the two lists do not have: as many tiles of the
+    // picture were lost when a little sky was in view. The word before the listing jumps to the room behind the program. There a tile whose first
+    // thread lies outside the picture is left out, and the title's own listing follows unchanged.
+    Code { len: 2240, fnv: 0x344d_95a2_00f6_26b7, from: 0x750, to: 0x754, every_host: true, words: &[0xBF82_002C] },
+    Code {
+        len: 2240,
+        fnv: 0x344d_95a2_00f6_26b7,
+        from: 0x804,
+        to: 0x87c,
+        every_host: true,
+        words: &[
+            0x900C_8240, 0x900D_8241, 0x7DAC_000C, 0x7DAC_0A0D, 0x7E02_0280, 0xD76F_0000, 0x0415_2100, 0xBF8C_C07F, 0xD488_0004, 0x0001_FF02, 0x0000_01F8,
+            0xD501_0002, 0x0011_0280, 0xF424_0118, 0xFA00_0B90, 0x3A04_0481, 0x3406_0485, 0x4C04_0480, 0xE0C8_5000, 0x8002_0403, 0x7E06_0280, 0xBF8C_C07F,
+            0x9304_0405, 0x360C_0404, 0x7E04_0280, 0xBF8C_3F70, 0x4A08_0906, 0xE01C_2000, 0x8000_0004, 0xBF81_0000,
+        ],
+    },
 ]
 }

@@ -1704,8 +1704,10 @@ pub fn view_pool_free(blake3_hex: &str, base: usize) {
 /// range of entities streamed at all. The title drops the
 /// levels through its own jobs and sets its own views; a texture whose
 /// class has fewer levels is capped by the title after this, as before.
+///
+/// geneva (1 Jan 2027): and nearer by `larp_hle::cardmem::texture_reach` (`stream_finer`).
 extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f32) -> u32 {
-    let x = d2 * scale;
+    let x = d2 * scale * larp_hle::cardmem::texture_reach();
     // With none the title reads nothing (the pointer need not be one).
     let i = if n == 0 {
         0
@@ -3386,6 +3388,43 @@ pub fn rain_by_place(blake3_hex: &str, base: usize) {
     }
 }
 
+/// The title's weather update as it was.
+static WEATHER_UPDATE: AtomicUsize = AtomicUsize::new(0);
+
+/// In place of the title's weather update, which takes nothing and gives nothing back: that runs, then the layer looks at the kinds
+/// it left active (`larp_hle::rain`), before the title blends their numbers.
+extern "system" fn weather_updated() {
+    // SAFETY: the function as it was.
+    let original: extern "system" fn() = unsafe { std::mem::transmute(WEATHER_UPDATE.load(Ordering::Acquire)) };
+    original();
+    // SAFETY: the title's thread of the weather, whose update just returned.
+    unsafe { larp_hle::rain::updated() };
+}
+
+/// geneva (1 Jan 2027): detours the weather's update in the image at `base`, if `rain_fix` is set or the flag `rain_says` is on and
+/// it is a build we have it for. Call before the title runs.
+pub fn rain_fix(blake3_hex: &str, base: usize) {
+    const WITHOUT: &str = "wet weathers that carry no rain stay dry";
+    if !larp_hle::rain::wanted() {
+        return;
+    }
+    let Some(r) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.weather_rain.as_ref()) else {
+        tracing::warn!("hook: none for this build (rain_fix): {WITHOUT}");
+        return;
+    };
+    if !larp_hle::rain::hooked(r, base) {
+        tracing::warn!("hook: the weather's numbers are not where the table has them (rain_fix): {WITHOUT}");
+        return;
+    }
+    let f = &r.update;
+    // SAFETY: the table is for this exact image (its hash), mapped at `base`, the bytes are compared by the callee, and no title
+    // code runs yet.
+    match unsafe { larp_loader::detour(base + f.rva, f.entry, f.rip_relative, weather_updated as *const () as usize, &WEATHER_UPDATE) } {
+        Ok(()) => tracing::info!("hook: the weather's update at title+{:#x} (rain_fix, rain_says)", f.rva),
+        Err(e) => tracing::warn!("hook: the weather's update at title+{:#x} not placed: {e}; {WITHOUT}", f.rva),
+    }
+}
+
 /// Detours the rain collision phase's prepare and retargets the height
 /// map build's two reads of the phase's height range in the image at
 /// `base`, if it is a build we have them for: the build then turns a
@@ -3975,6 +4014,14 @@ extern "system" fn picture_settings_made(a: u64, b: u64, c: u64, d: u64) -> u64 
     // SAFETY: the title's array and lists in the mapped image. The hour's values are made before this job and no other
     // code of the title names those that change here.
     unsafe { larp_hle::edges::around((base + p.values) as *mut f32, p.asked.map(|at| (base + at) as *const u8), || own(a, b, c, d)) }
+}
+
+/// Where the title keeps the bias of its textures, so that a trial can have its samplers made anew (`larp_gpu::sampler`). Call before the
+/// title runs.
+pub fn texture_bias(blake3_hex: &str, base: usize) {
+    if let Some(m) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.mip_counts) {
+        larp_hle::sampler::title_keeps_its_bias_at(base + m.mip_bias);
+    }
 }
 
 /// geneva (28 Dec 2026): `vignette` and `dark_edges` (`larp_gpu::edges`): the one call of the title's function that makes the
