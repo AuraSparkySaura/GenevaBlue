@@ -245,6 +245,40 @@ fn pictures_are_made_up_between_presents() {
         let (_, named, count) = run("another size", 50, true);
         assert!(named == 50 && count >= 2 * 50 - 6, "another size: {named} named, {count} shown of 50");
     }
+    // What a call waits for: the queue stands at a value that comes two seconds later. A call that waits for the queue is a danger where
+    // the title's picture is made: what the queue stands at may be waiting for the lock that thread holds.
+    struct Given(ID3D12Fence);
+    // SAFETY: a fence may be signalled from any thread.
+    unsafe impl Send for Given {}
+    // SAFETY: a plain creation.
+    let stand: ID3D12Fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.unwrap();
+    let mut value = 0u64;
+    let mut while_it_stands = |what: &str, call: &mut dyn FnMut()| {
+        value += 1;
+        let (given, now) = (Given(stand.clone()), value);
+        // SAFETY: the thread below gives the value.
+        unsafe { queue.Wait(&stand, now) }.unwrap();
+        let gives = std::thread::spawn(move || {
+            let given = given;
+            std::thread::sleep(Duration::from_secs(2));
+            // SAFETY: as above.
+            unsafe { given.0.Signal(now) }.unwrap();
+        });
+        let at = Instant::now();
+        call();
+        let took = at.elapsed();
+        larp_core::outln!("while the queue stands, {what}: {took:?}{}", if took > Duration::from_millis(1800) { " WAITS FOR THE QUEUE" } else { "" });
+        gives.join().unwrap();
+    };
+    while_it_stands("another number of pictures", &mut || held().as_mut().unwrap().tell(2));
+    while_it_stands("off", &mut || held().as_mut().unwrap().tell(0));
+    while_it_stands("on again", &mut || held().as_mut().unwrap().tell(1));
+    while_it_stands("a present with a named frame", &mut || {
+        frame += 1;
+        draw(frame);
+        crate::dlssfg::pretend(&depth, &motion, small, false);
+        assert!(host.present(&shown, &over, frame).is_some(), "not presented");
+    });
     // SAFETY: a plain query.
     unsafe { device.GetDeviceRemovedReason() }.expect("the device is there");
     std::thread::sleep(Duration::from_millis(300));

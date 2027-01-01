@@ -299,6 +299,7 @@ fn lander() {
 /// away from a queue's own calls ([`late`]; it takes locks a waiter may
 /// hold). It never ends; the process ends it.
 fn late_helper() {
+    let _needed = Needed;
     frame_thread();
     crate::prio::helper();
     loop {

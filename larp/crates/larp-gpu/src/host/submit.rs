@@ -577,7 +577,7 @@ impl Host {
                         #[cfg(not(feature = "diagnostics"))]
                         {
                             let _waiting = crate::submitzones::within(crate::submitzones::Kind::Landings);
-                            WaitForSingleObject(self.event, INFINITE);
+                            wait_card(self.event, "a submission that is waited for");
                         }
                         stood(started);
                         working(true);

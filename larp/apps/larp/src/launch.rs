@@ -213,7 +213,7 @@ pub fn the_player_s(profile: &mut Profile, before_a_start: bool) -> Result<bool>
     let shows = before_a_start && (choices.ask || window::settings_asked_for());
     if shows {
         let was = choices.clone();
-        match window::settings(&mut choices, true, left_in_the_setup(profile)) {
+        match window::settings(&mut choices, true, left_by_the_last_run(profile).map(|l| l.row)) {
             Ok(go) => {
                 if let Err(e) = keep(&was, &choices, &file) {
                     window::say(&format!("{e:#}\n\nWhat you changed counts for this start only."));
@@ -255,7 +255,8 @@ pub fn settings(before_a_start: bool) -> Result<()> {
         return Ok(());
     }
     let was = choices.clone();
-    let go = window::settings(&mut choices, before_a_start, left_in_the_setup(larp_core::config::active()))?;
+    let left = left_by_the_last_run(larp_core::config::active()).map(|l| l.row);
+    let go = window::settings(&mut choices, before_a_start, left)?;
     keep(&was, &choices, &file)?;
     if before_a_start && !go {
         std::process::exit(3);
@@ -353,24 +354,42 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
     window::keep_a_log(&out.join("play.log"))
 }
 
-/// Whether the run before this one ended while Intel's frame generation was being set up: it was closed, or stopped there.
-fn left_in_the_setup(profile: &Profile) -> bool {
-    profile.cache_dir.as_deref().is_some_and(|cache| larp_core::config::unfinished_setup(cache).is_file())
+/// What the player is told and asked after a run that went wrong at Intel's frame generation.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Left {
+    /// In the settings' window, at its row.
+    row: &'static str,
+    /// Where that window does not come.
+    question: &'static str,
+}
+
+/// It ended while that was being set up: it was closed, or stopped there.
+const IN_THE_SETUP: Left = Left {
+    row: "The last start ended while this was still being set up. Leave it on to try again, or choose Off.",
+    question: "The last start ended while Intel's frame generation was still being set up.\n\nThat happens once on a PC and takes from half a \
+         minute to a few minutes. The window shows how long it has been at it.\n\nTry again?\n\nYes: set it up. After 3 minutes the game starts \
+         without it.\nNo: leave frame generation out. To have it back, hold Shift while geneva starts: that opens its settings.",
+};
+/// It stood still for good when that made its first pictures (`larp_gpu::xefg`).
+const AT_ITS_FIRST_PICTURES: Left = Left {
+    row: "The last start stood still when this made its first pictures. Choose Off to go without it, or leave it on to try again.",
+    question: "The last start stood still when Intel's frame generation made its first pictures.\n\nTry it again?\n\nYes: start with it.\nNo: \
+         leave frame generation out. To have it back, hold Shift while geneva starts: that opens its settings.",
+};
+
+/// What the run before this one left behind of that, if anything.
+fn left_by_the_last_run(profile: &Profile) -> Option<Left> {
+    let said = std::fs::read(larp_core::config::unfinished_setup(profile.cache_dir.as_deref()?)).ok()?;
+    Some(if said.starts_with(larp_core::config::STOOD_STILL.as_bytes()) { AT_ITS_FIRST_PICTURES } else { IN_THE_SETUP })
 }
 
 /// After such a run the player says whether to set it up again, where no window with the settings comes. Whether it is left out now.
 fn after_an_unfinished_setup(profile: &mut Profile, ask: impl Fn(&str) -> bool) -> bool {
     let wants = profile.frame_generator.as_deref().is_some_and(|g| matches!(g, "xess" | "3"));
-    if !wants || !left_in_the_setup(profile) {
-        return false;
-    }
-    let again = ask(
-        "The last start ended while Intel's frame generation was still being set up.\n\nThat happens once on a PC and takes from 20 seconds \
-         to a few minutes. The window shows how long it has been at it.\n\nTry again?\n\nYes: set it up. After 3 minutes the game starts \
-         without it.\nNo: leave frame generation out. To have it back, hold Shift while geneva starts: that opens its settings.",
-    );
+    let Some(left) = left_by_the_last_run(profile).filter(|_| wants) else { return false };
+    let again = ask(left.question);
     if !again {
-        note("without Intel's frame generation: its set up did not end last time, and it was not wanted again".to_owned());
+        note("without Intel's frame generation: it went wrong last time, and it was not wanted again".to_owned());
         profile.frame_generator = None;
         profile.frame_generation = None;
     }
@@ -412,9 +431,9 @@ mod window {
         message(text, MB_OK);
     }
 
-    pub fn settings(choices: &mut super::Choices, before_a_start: bool, left_in_the_setup: bool) -> anyhow::Result<bool> {
+    pub fn settings(choices: &mut super::Choices, before_a_start: bool, left: Option<&'static str>) -> anyhow::Result<bool> {
         use crate::panel::{For, show};
-        show(choices, if before_a_start { For::AStart } else { For::Itself }, left_in_the_setup)
+        show(choices, if before_a_start { For::AStart } else { For::Itself }, left)
     }
 
     pub use crate::panel::asked_for as settings_asked_for;
@@ -567,9 +586,11 @@ mod tests {
         assert!(!after_an_unfinished_setup(&mut profile, |_| panic!("asked, and nothing was left")));
         let left = larp_core::config::unfinished_setup(&dir);
         std::fs::write(&left, "").unwrap();
-        assert!(!after_an_unfinished_setup(&mut profile, |_| true));
+        assert!(!after_an_unfinished_setup(&mut profile, |q| q == IN_THE_SETUP.question));
         assert_eq!(profile.frame_generator.as_deref(), Some("xess"));
-        assert!(after_an_unfinished_setup(&mut profile, |_| false));
+        std::fs::write(&left, format!("{}\r\n", larp_core::config::STOOD_STILL)).unwrap();
+        assert_eq!(left_by_the_last_run(&profile), Some(AT_ITS_FIRST_PICTURES));
+        assert!(after_an_unfinished_setup(&mut profile, |q| q != AT_ITS_FIRST_PICTURES.question));
         assert!(profile.frame_generator.is_none() && profile.frame_generation.is_none());
         assert!(!after_an_unfinished_setup(&mut profile, |_| panic!("asked, and frame generation is not wanted")));
         std::fs::remove_file(left).unwrap();

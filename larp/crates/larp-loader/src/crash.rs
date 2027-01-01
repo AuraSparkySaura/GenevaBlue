@@ -593,6 +593,31 @@ pub(crate) struct Aligned16(pub(crate) CONTEXT);
 /// pushes no more than `MAX_FRAMES`, so it does not allocate when `frames`
 /// has that capacity (another thread may be suspended holding the heap).
 pub(crate) fn unwind_into(context: CONTEXT, low: usize, high: usize, frames: &mut Vec<u64>) {
+    unwind_by(context, low, high, frames, |_| {});
+}
+
+/// 16 bytes of a stack, at a place that divides by 16 as on the stack itself: functions keep their vector registers at such places, and
+/// the system's unwinder may read them with instructions that fault anywhere else.
+#[derive(Clone, Copy)]
+#[repr(C, align(16))]
+pub(crate) struct Sixteen(pub(crate) [u64; 2]);
+
+/// [`unwind_into`] over a copy of a thread's stack: `copy` is what stood from `from` on, at or right before the context's `Rsp`, when the
+/// thread was read. What points into the stack is made to point to the same place of the copy, after each call anew: a caller's
+/// registers come off the stack as they were put there.
+pub(crate) fn unwind_copied(context: CONTEXT, from: u64, copy: &[Sixteen], frames: &mut Vec<u64>) {
+    debug_assert_eq!(from % 16, 0);
+    let (to, bytes) = (copy.as_ptr() as u64, size_of_val(copy) as u64);
+    unwind_by(context, to as usize, (to + bytes) as usize, frames, |c| {
+        for r in [&mut c.Rsp, &mut c.Rbp, &mut c.Rbx, &mut c.Rsi, &mut c.Rdi, &mut c.R12, &mut c.R13, &mut c.R14, &mut c.R15] {
+            if (from..from + bytes).contains(r) {
+                *r = *r - from + to;
+            }
+        }
+    });
+}
+
+fn unwind_by(context: CONTEXT, low: usize, high: usize, frames: &mut Vec<u64>, moved: impl Fn(&mut CONTEXT)) {
     // `RtlVirtualUnwind` writes the context with 16-byte aligned stores, and
     // windows-sys declares `CONTEXT` without that alignment: a by-value copy on
     // the stack can land 8 bytes off and fault (seen in a debug build).
@@ -600,6 +625,7 @@ pub(crate) fn unwind_into(context: CONTEXT, low: usize, high: usize, frames: &mu
     let context = &mut aligned.0;
     frames.push(context.Rip);
     while frames.len() < MAX_FRAMES {
+        moved(context);
         // Stop where reading the stack would fault inside this handler.
         let rsp = context.Rsp as usize;
         if rsp < low || rsp + 8 > high {

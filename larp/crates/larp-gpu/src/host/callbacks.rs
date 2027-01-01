@@ -33,11 +33,41 @@ pub(crate) fn frame_thread() {
     }
 }
 
+/// geneva (1 Jan 2027): held by a thread of ours whose work others wait for without a limit. If the thread ends by a panic the run ends with
+/// its name: a picture that stands still says nothing.
+pub(crate) struct Needed;
+
+impl Drop for Needed {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let thread = std::thread::current();
+            fail(format_args!("the thread {} ended by a fault of its own, and others wait for its work", thread.name().unwrap_or("?")));
+        }
+    }
+}
+
+/// The report of a failure asks the driver and takes locks that a thread which stands may hold. If it does not come back within so many
+/// seconds the run ends without it.
+#[cfg(not(test))]
+fn ends_in(seconds: u64) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = std::thread::Builder::new().name("larp-last-word".into()).spawn(move || {
+            use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+            std::thread::sleep(std::time::Duration::from_secs(seconds));
+            // SAFETY: ends this process, with the code its report would end it with.
+            unsafe { TerminateProcess(GetCurrentProcess(), 0x887A_0005) };
+        });
+    });
+}
+
 /// Ends the run on a host GPU failure: what failed, the removal reason and
 /// the debug layer's first error, if any (`d3d12_debug=1` names
 /// the command, on a D3D12 that has the layer).
 pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
     let mut text = what.to_string();
+    #[cfg(not(test))]
+    ends_in(30);
     let mut removed = false;
     if let Some(host) = host() {
         // SAFETY: a plain query.

@@ -344,9 +344,10 @@ impl Host {
                     D3D12_TILE_MAPPING_FLAG_NONE,
                 );
                 queue.Signal(&fence, i as u64 + 1).ok()?;
+                // (A null event: the call returns once the fence has the value. geneva (1 Jan 2027): before the next queue is given
+                // its signal. Both at once, a drawing queue with much to do put the fence back from 2 to 1, and this waited for ever.)
+                fence.SetEventOnCompletion(i as u64 + 1, HANDLE::default()).ok()?;
             }
-            // (a null event: the call returns once the fence has the value)
-            fence.SetEventOnCompletion(self.queues.len() as u64, HANDLE::default()).ok()?;
             name(&resource, || format!("zeros for views at a null or unknown address ({} MB)", bytes >> 20));
             let gpu = resource.GetGPUVirtualAddress();
             tracing::info!(mb = bytes >> 20, gpu = format_args!("{gpu:#x}"), "views at a null or unknown address read a reserved range of zeros");

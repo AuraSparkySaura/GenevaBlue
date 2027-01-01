@@ -630,6 +630,11 @@ fn feeds_always() -> bool {
 /// Title threads waiting in [`wait_for`] now.
 static IN_WAIT: AtomicU64 = AtomicU64::new(0);
 
+/// Whether a draw or a dispatch stands and waits for a program that is being made.
+pub(crate) fn waited_for() -> bool {
+    IN_WAIT.load(Ordering::Relaxed) != 0
+}
+
 /// geneva (31 Dec 2026): how long no frame has begun when the watchdog is fed for that alone. Not for less: a run that goes on is
 /// as before. Not for more: a title that has stopped for good is still ended.
 const STANDS: std::ops::Range<Duration> = Duration::from_secs(2)..Duration::from_secs(180);

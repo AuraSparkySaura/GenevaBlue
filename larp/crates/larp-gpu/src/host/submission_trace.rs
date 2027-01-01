@@ -26,6 +26,10 @@ pub(crate) fn trail(what: impl FnOnce() -> String) {
 
 
 fn submitting(phase: u64, lists: usize) {
+    if phase != 0 {
+        // SAFETY: a plain query.
+        SUBMITTER.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, Ordering::Relaxed);
+    }
     RUNTIME.submitting[1].store(lists as u64, Ordering::Relaxed);
     RUNTIME.submitting[2].store(now_us(), Ordering::Relaxed);
     RUNTIME.submitting[0].store(phase, Ordering::Relaxed);
@@ -38,6 +42,25 @@ pub(crate) fn sending_for() -> Option<(u64, u64)> {
     (RUNTIME.submitting[0].load(Ordering::Relaxed) == 1).then(|| (since, now_us().saturating_sub(since)))
 }
 
+/// The thread that prepared a submission last ([`submitter`]).
+static SUBMITTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The thread that sends to the card now or did last (0: none yet). While a submission is under way it holds the
+/// submission lock.
+pub(crate) fn submitter() -> u32 {
+    SUBMITTER.load(Ordering::Relaxed)
+}
+
+/// How far the card is on each of the host's queues: the value signalled last and the one it has reached.
+fn card_now() -> String {
+    let Some(host) = host() else { return String::new() };
+    let at = |queue| match host.sent_and_reached(queue) {
+        (_, u64::MAX) => format!("{} queue: the card is lost", crate::queues::name(queue)),
+        (sent, reached) => format!("{} queue at {reached} of {sent}", crate::queues::name(queue)),
+    };
+    format!("; {}, {}", at(crate::queues::GRAPHICS), at(crate::queues::COMPUTE))
+}
+
 /// What the submitting thread is doing now and for how long (the stall
 /// observer's report, `crate::stall::say`).
 pub(crate) fn submitting_now() -> String {
@@ -48,9 +71,11 @@ pub(crate) fn submitting_now() -> String {
         _ => "copying back what a submission wrote",
     };
     format!(
-        "the submitting thread is {phase} (of {} lists) for {:.1} ms",
+        "the submitting thread ({}) is {phase} (of {} lists) for {:.1} ms{}",
+        submitter(),
         RUNTIME.submitting[1].load(Ordering::Relaxed),
-        now_us().saturating_sub(RUNTIME.submitting[2].load(Ordering::Relaxed)) as f64 / 1000.0
+        now_us().saturating_sub(RUNTIME.submitting[2].load(Ordering::Relaxed)) as f64 / 1000.0,
+        card_now()
     )
 }
 

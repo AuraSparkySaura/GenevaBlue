@@ -587,6 +587,7 @@ fn shared_threads<T: Send + 'static>(name: &str, n: usize, work: fn(T)) -> Optio
     for i in 0..n {
         let receive = receive.clone();
         let run = move || {
+            let _needed = crate::host::Needed;
             crate::host::frame_thread();
             loop {
                 let next = receive.lock().unwrap_or_else(|e| e.into_inner()).recv();
@@ -1008,12 +1009,21 @@ impl Late {
 /// `by_drain`: a drain reads what the texture thread has not reached; the
 /// texture thread leaves an upload over the upload bound to the drain.
 fn read_late(late: &Late, by_drain: bool) {
+    /// A drain waits no longer than this for another thread's reading.
+    const TOO_LONG: std::time::Duration = std::time::Duration::from_secs(20);
     {
         let mut state = late.state();
         if by_drain && matches!(*state, Bytes::Reading) {
             let waited = std::time::Instant::now();
             while matches!(*state, Bytes::Reading) {
-                state = late.settled.wait(state).unwrap_or_else(|e| e.into_inner());
+                state = late.settled.wait_timeout(state, TOO_LONG).unwrap_or_else(|e| e.into_inner()).0;
+                // geneva (1 Jan 2027): the sending lock is held here, so everything stands meanwhile. The reader finds this when it is done
+                // and leaves its bytes alone, as for memory that was released. (If it stands in the making of the texture itself, the
+                // drain waits for that next, and this line is the last one of it.)
+                if matches!(*state, Bytes::Reading) && waited.elapsed() >= TOO_LONG {
+                    tracing::error!(at = format_args!("{:#x}", late.address), bytes = late.shape.size, "texture events: a texture's bytes have been read for {} s and are not there: it goes without them", TOO_LONG.as_secs());
+                    *state = Bytes::Read(None, 0);
+                }
             }
             HERE[4].fetch_add(waited.elapsed().as_micros() as u64, Relaxed);
         }

@@ -92,14 +92,17 @@ fn say_flights(flights: &[&Flight], what: &str, noted: usize, error: bool) {
     }
 }
 
-/// Diagnostics: the flights the card has not finished, as the line holds
+/// The flights the card has not finished, as the line holds
 /// them now, each with its lists' pipelines and host queue, and the first
 /// one's noted commands (each host queue runs its flights in order, so the
 /// card stands in that one or in the first of the other queue's). Said
 /// when a wait for the card does not end ([`wait_card`]).
-#[cfg(feature = "diagnostics")]
 fn unfinished_flights() {
-    let line = line();
+    // (Not waited for: whoever holds it may wait for the one that asks here.)
+    let Ok(line) = RUNTIME.line.try_lock() else {
+        tracing::warn!("unfinished: the line of flights is locked");
+        return;
+    };
     let flights = flights_of(&line);
     if flights.is_empty() {
         tracing::warn!("unfinished: no flight in the line");
@@ -108,12 +111,11 @@ fn unfinished_flights() {
     say_flights(&flights, "unfinished", 1, false);
 }
 
-/// Diagnostics: the rest of a wait for the card that already took long, in
+/// The rest of a wait for the card that already took long, in
 /// 1 s slices; a removed host device ends the run here. With vkd3d-proton's
 /// fault report or breadcrumbs on (`VKD3D_CONFIG=fault`, `breadcrumbs`) a
 /// removed device's fences stay where they were (its `command.c`,
 /// `d3d12_device_removed_unblocks_fences`), so the wait would never end.
-#[cfg(feature = "diagnostics")]
 fn wait_long(event: HANDLE, what: &str) {
     loop {
         // SAFETY: an event of ours.
@@ -129,32 +131,23 @@ fn wait_long(event: HANDLE, what: &str) {
     }
 }
 
-/// Waits for `event`, which the card sets at a fence value. With the
-/// debugging aids, a wait of more than 10 s is said (once per wait, and
+/// Waits for `event`, which the card sets at a fence value. A wait
+/// of more than 10 s is said (once per wait, and
 /// again when it ends): a title that stops making frames with no other
 /// line then shows whether the card is what it waits for (a shader that
 /// does not end, a fence nothing signals) or not; a removed device found
 /// after that ends the run ([`wait_long`]).
 fn wait_card(event: HANDLE, what: &'static str) {
     let _noted = crate::stall::doing(crate::stall::Doing::CardWait, 0);
-    #[cfg(feature = "diagnostics")]
-    {
-        let started = std::time::Instant::now();
-        // SAFETY: an event of ours.
-        if unsafe { WaitForSingleObject(event, 10_000) } != windows::Win32::Foundation::WAIT_TIMEOUT {
-            return;
-        }
-        tracing::warn!(what, "card wait: not ended after 10 s");
-        unfinished_flights();
-        wait_long(event, what);
-        tracing::warn!(what, ms = started.elapsed().as_millis() as u64, "card wait: ended after all");
+    let started = std::time::Instant::now();
+    // SAFETY: an event of ours.
+    if unsafe { WaitForSingleObject(event, 10_000) } != windows::Win32::Foundation::WAIT_TIMEOUT {
+        return;
     }
-    #[cfg(not(feature = "diagnostics"))]
-    {
-        let _ = what;
-        // SAFETY: an event of ours.
-        unsafe { WaitForSingleObject(event, INFINITE) };
-    }
+    tracing::warn!(what, "card wait: not ended after 10 s");
+    unfinished_flights();
+    wait_long(event, what);
+    tracing::warn!(what, ms = started.elapsed().as_millis() as u64, "card wait: ended after all");
 }
 
 

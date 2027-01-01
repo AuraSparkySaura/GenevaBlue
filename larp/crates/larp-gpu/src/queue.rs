@@ -147,6 +147,7 @@ const VALUE_WATCH: std::time::Duration = std::time::Duration::from_micros(100);
 /// (five runs, the first frame of the world at a cap of
 /// 60).
 fn watch_values() {
+    let _needed = crate::host::Needed;
     crate::host::frame_thread();
     crate::prio::helper();
     loop {

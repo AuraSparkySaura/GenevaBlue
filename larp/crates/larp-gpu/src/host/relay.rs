@@ -19,6 +19,7 @@ struct RelayFetch {
 /// lists is left to [`lander`], looking at what queues hold to
 /// [`late_helper`].
 fn relay_worker() {
+    let _needed = Needed;
     frame_thread();
     crate::prio::helper();
     let Some(host) = host() else {

@@ -868,7 +868,7 @@ pub(crate) fn left_for_now(this: This, scene: impl FnOnce() -> bool) -> bool {
     !make::is_made(host) && make::of_a_model(host) && crate::frame::settled() && scene() && make::beside(host)
 }
 
-pub(crate) use make::beside_line;
+pub(crate) use make::{beside_line, waited_for};
 
 /// Host pipelines queued and not made yet.
 pub(crate) fn making() -> u64 {

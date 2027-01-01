@@ -26,10 +26,10 @@ pub enum For {
     Itself,
 }
 
-/// Shows the window until it is left; `true`: by its button. What was changed is in `choices` either way. `left_in_the_setup`: the
-/// last start ended while Intel's frame generation was being set up.
-pub fn show(choices: &mut Choices, what_for: For, left_in_the_setup: bool) -> Result<bool> {
-    let panel = Panel::new(choices.clone(), what_for, left_in_the_setup);
+/// Shows the window until it is left; `true`: by its button. What was changed is in `choices` either way. `trouble`: what
+/// the last start had with Intel's frame generation, for its row.
+pub fn show(choices: &mut Choices, what_for: For, trouble: Option<&'static str>) -> Result<bool> {
+    let panel = Panel::new(choices.clone(), what_for, trouble);
     let window = std::thread::Builder::new().name("geneva-settings".into()).spawn(move || run(panel))?;
     let (chosen, by_the_button) = window.join().map_err(|_| anyhow::anyhow!("the settings window stopped"))??;
     *choices = chosen;
@@ -160,7 +160,7 @@ const BETWEEN: &str = "frame_generation";
 struct Panel {
     choices: Choices,
     what_for: For,
-    left_in_the_setup: bool,
+    trouble: Option<&'static str>,
     /// What the keys stand on, and what the right part tells of.
     at: Spot,
     /// Where the mouse button went down.
@@ -171,9 +171,9 @@ struct Panel {
 }
 
 impl Panel {
-    fn new(choices: Choices, what_for: For, left_in_the_setup: bool) -> Panel {
-        let at = Spot::Row(if left_in_the_setup { player::number(BETWEEN).unwrap_or(0) } else { 0 });
-        Panel { choices, what_for, left_in_the_setup, at, held: None, mouse: None, left: None }
+    fn new(choices: Choices, what_for: For, trouble: Option<&'static str>) -> Panel {
+        let at = Spot::Row(if trouble.is_some() { player::number(BETWEEN).unwrap_or(0) } else { 0 });
+        Panel { choices, what_for, trouble, at, held: None, mouse: None, left: None }
     }
 
     fn act(&mut self, spot: Spot) {
@@ -230,8 +230,7 @@ impl Panel {
             Spot::Row(n) | Spot::Less(n) | Spot::More(n) => {
                 let row = player::row(n);
                 let mut lines = vec![(row.about.to_owned(), Ink::Plain)];
-                if self.left_in_the_setup && row.key == BETWEEN && self.choices.name(n) != "Off" {
-                    let said = "The last start ended while this was still being set up. Leave it on to try again, or choose Off.";
+                if let Some(said) = self.trouble.filter(|_| row.key == BETWEEN && self.choices.name(n) != "Off") {
                     lines.push((said.to_owned(), Ink::Note));
                 }
                 if let Some(choice) = self.choices.now(n).map(|c| &row.choices[c]).filter(|c| !c.note.is_empty()) {
@@ -617,7 +616,7 @@ mod tests {
         let file = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../config/arc-140t.ini"));
         let (profile, unknown) = Profile::read_kept(file, None, larp_hle::settings::picture_choice).unwrap();
         assert!(unknown.is_empty());
-        Panel::new(Choices::of(&profile), what_for, false)
+        Panel::new(Choices::of(&profile), what_for, None)
     }
 
     #[test]
@@ -683,7 +682,8 @@ mod tests {
     #[test]
     fn what_the_right_part_says_has_room() {
         let mut p = panel(For::AStart);
-        p.left_in_the_setup = true;
+        // (As long as the longer of the two that `crate::launch` has.)
+        p.trouble = Some("The last start stood still when this made its first pictures. Choose Off to go without it, or leave it on to try again.");
         // SAFETY: a context of this thread's, let go after the canvas.
         unsafe {
             let dc = CreateCompatibleDC(null_mut());

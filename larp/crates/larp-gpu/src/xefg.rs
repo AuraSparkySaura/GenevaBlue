@@ -26,6 +26,11 @@
 //! [`LONGEST`] it plays without. The library takes the window it is given before it makes its programs, and then no other swap chain
 //! can be made for it: so they are made on a window nobody sees, and the title's is taken when they are there.
 //!
+//! It has a model of its own for each number of pictures and makes the programs of that model when it is told the number. That was at the
+//! first picture of the world: 9.5 s here on a PC that had never had them (31 Dec 2026), and another PC stood still for good at that place.
+//! So it is told at the end of the set up ([`counted`]), where the title runs on meanwhile and the wait has an end. Where the title still
+//! stands at the library's first pictures, the next start asks whether to go without ([`stands`]).
+//!
 //! `frame_generation` says how many pictures are made up to each at the start; F4 goes on to one more and after three back to
 //! none ([`key`]). Test flags: `no_frame_gen`, `frame_gen_3x`, `frame_gen_4x`.
 
@@ -111,11 +116,70 @@ static WHY_NOT: OnceLock<String> = OnceLock::new();
 /// Pictures made up to each frame at the last present, and all that were shown.
 static NOW: AtomicU32 = AtomicU32::new(0);
 static SHOWN: AtomicU64 = AtomicU64::new(0);
+/// Presents so far, and those a frame was named for.
+static PRESENTS: AtomicU32 = AtomicU32::new(0);
+static NAMED: AtomicU32 = AtomicU32::new(0);
+/// The call into the library under way ([`CALLS`], 0: none), and since when ([`crate::stall::coarse`]).
+static INSIDE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+const CALLS: [&str; 4] = ["", "being told the number of pictures", "being switched on or off", "its present"];
 /// The window's pixels, for [`cost_us`].
 static PIXELS: AtomicU32 = AtomicU32::new(0);
 
 fn held() -> MutexGuard<'static, Option<Made>> {
     MADE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn inside(call: usize) {
+    INSIDE[1].store(crate::stall::coarse(), Relaxed);
+    INSIDE[0].store(call as u64, Relaxed);
+}
+
+/// For the report of a stand (`crate::stall`), without a lock: a call that does not come back may hold [`MADE`].
+pub(crate) fn state() -> String {
+    if !there() {
+        return String::new();
+    }
+    let [call, since] = INSIDE.each_ref().map(|v| v.load(Relaxed));
+    let at = match CALLS.get(call as usize) {
+        Some(name) if call != 0 => format!("{name} for {} ms", crate::stall::coarse().saturating_sub(since)),
+        _ => "in no call".to_owned(),
+    };
+    let [presents, named] = [&PRESENTS, &NAMED].map(|n| n.load(Relaxed));
+    format!("; Intel's frame generation: {at}; {presents} presents, {named} frames named, {} made up to each", now())
+}
+
+/// After so many frames a stand is no longer put down to the library's first pictures: about half a minute of play.
+const FIRST_FRAMES: u32 = 600;
+
+/// The title has stood still for long ([`crate::stall`]) while the library made its first pictures. Noted for the next start, which asks
+/// whether to go without them (`apps/larp/src/launch.rs`). Whether it is noted.
+pub(crate) fn stands() -> bool {
+    let (named, open) = (NAMED.load(Relaxed), INSIDE[0].load(Relaxed) != 0);
+    if !there() || named > FIRST_FRAMES || (now() == 0 && !(open && named != 0)) {
+        return false;
+    }
+    // (A program that is still being made ends some time, and the title goes on: that is not the library's doing. Asked again meanwhile.)
+    if !open && crate::pipeline::waited_for() {
+        return false;
+    }
+    note_for_the_next_start(Some(larp_core::config::STOOD_STILL));
+    tracing::warn!("XeSS frame generation: the title stands still at its first pictures; if the run ends here, the next start asks whether to go without it");
+    true
+}
+
+/// It goes on after all.
+pub(crate) fn moves_again() {
+    note_for_the_next_start(None);
+}
+
+/// Leaves `text` where the next start looks, or takes away what is there.
+fn note_for_the_next_start(text: Option<&str>) {
+    let Ok(config) = larp_core::Config::load() else { return };
+    let note = larp_core::config::unfinished_setup(&config.cache_dir);
+    let _ = match text {
+        Some(text) => std::fs::create_dir_all(&config.cache_dir).and_then(|()| std::fs::write(&note, format!("{text}\r\n"))),
+        None => std::fs::remove_file(&note),
+    };
 }
 
 /// How many pictures are to be made up to each of the title's: what is asked for, or a test's number.
@@ -363,17 +427,11 @@ impl Work {
     fn run(self) {
         tracing::info!("XeSS frame generation: it sets itself up; the title loads meanwhile, and its pictures are not shown yet");
         // (It stays where the run ends in here, and the next start asks: `apps/larp/src/launch.rs`.)
-        let note = larp_core::Config::load().ok().map(|c| larp_core::config::unfinished_setup(&c.cache_dir));
-        if let Some(note) = &note {
-            let _ = std::fs::create_dir_all(note.parent().unwrap_or(note));
-            let _ = std::fs::write(note, "Intel's frame generation is being set up. This file goes away when that is done.\r\n");
-        }
+        note_for_the_next_start(Some("Intel's frame generation is being set up. This file goes away when that is done."));
         // (Of whole pieces of the PC's memory, `crate::cushion`.)
         crate::cushion::give((40 << 20) + u64::from(self.desc.Width) * u64::from(self.desc.Height) * 88);
         let done = make(&self);
-        if let Some(note) = &note {
-            let _ = std::fs::remove_file(note);
-        }
+        note_for_the_next_start(None);
         let ms = self.began.elapsed().as_millis() as u64;
         let mut setup = setup();
         if matches!(*setup, Setup::Runs { .. }) {
@@ -407,7 +465,7 @@ fn make(work: &Work) -> Done {
     let hidden = Hidden::new(&work.desc)?;
     #[cfg(test)]
     std::thread::sleep(Duration::from_millis(tests::HELD_UP_MS.load(Relaxed)));
-    let [latency, context] = on(&api, work, hidden.hwnd)?;
+    let ([latency, context], _) = on(&api, work, hidden.hwnd)?;
     // SAFETY: contexts of ours that nothing uses, the one that leans on the other first; the window outlives them.
     unsafe {
         (api.destroy)(context);
@@ -418,7 +476,7 @@ fn make(work: &Work) -> Done {
     if !takes_the_window() {
         return Err("too late".to_owned());
     }
-    let [latency, context] = on(&api, work, work.hwnd)?;
+    let ([latency, context], count) = on(&api, work, work.hwnd)?;
     let ok = |what: &str, result: i32| if result < 0 { Err(format!("{what}: {}", api::says(result))) } else { Ok(()) };
     let none: api::Handle = std::ptr::null_mut();
     // SAFETY: calls on a context with its swap chain; the pointer that comes back is a reference of ours.
@@ -432,7 +490,6 @@ fn make(work: &Work) -> Done {
             let chain = IDXGISwapChain3::from_raw(chain);
             let mut has = api::Properties::default();
             ok("what it can do", (api.properties)(context, &mut has))?;
-            ok("the interface apart", (api.ui)(context, 1))?;
             Ok((chain, has))
         })()
     };
@@ -443,7 +500,7 @@ fn make(work: &Work) -> Done {
                 context,
                 most: has.most_generated.clamp(1, MOST),
                 presented: 0,
-                count: 0,
+                count,
                 on: false,
                 first: true,
                 named: false,
@@ -514,8 +571,19 @@ impl Drop for Hidden {
     }
 }
 
-/// The library's two contexts, the low latency one first, with a swap chain for `hwnd`.
-fn on(api: &api::Api, work: &Work, hwnd: HWND) -> Result<[api::Handle; 2], String> {
+/// Tells the library, whose swap chain has just been made, how many pictures will be asked for: it makes the programs of the model for that
+/// number now. The number; 0: it did not take it, and is told again at the first frame, as before.
+fn counted(api: &api::Api, context: api::Handle) -> u32 {
+    let (each, began) = (crate::dlssfg::asked().clamp(1, MOST), Instant::now());
+    // SAFETY: the library's context, which this thread alone uses yet.
+    let result = unsafe { (api.generated)(context, each) };
+    let ms = began.elapsed().as_millis() as u64;
+    tracing::info!(ms, result = api::says(result), "XeSS frame generation: its model for {} is made", name(each));
+    if result < 0 { 0 } else { each }
+}
+
+/// The library's two contexts, the low latency one first, with a swap chain for `hwnd`, and the number of pictures it is made for.
+fn on(api: &api::Api, work: &Work, hwnd: HWND) -> Result<([api::Handle; 2], u32), String> {
     let ok = |what: &str, result: i32| if result < 0 { Err(format!("{what}: {}", api::says(result))) } else { Ok(()) };
     let none: api::Handle = std::ptr::null_mut();
     let (mut latency, mut context) = (none, none);
@@ -544,11 +612,12 @@ fn on(api: &api::Api, work: &Work, hwnd: HWND) -> Result<[api::Handle; 2], Strin
             };
             // (This makes its programs too. `xefgSwapChainD3D12BuildPipelines` before it made them twice: 31 s, not 16.)
             let (queue, factory) = (work.queue.as_raw(), work.factory.as_raw());
-            ok("its swap chain", (api.init)(context, hwnd, &work.desc, std::ptr::null(), queue, factory, &init))
+            ok("its swap chain", (api.init)(context, hwnd, &work.desc, std::ptr::null(), queue, factory, &init))?;
+            ok("the interface apart", (api.ui)(context, 1))
         })()
     };
     match made {
-        Ok(()) => Ok([latency, context]),
+        Ok(()) => Ok(([latency, context], counted(api, context))),
         Err(why) => {
             // SAFETY: contexts of ours that nothing uses, the one that leans on the other first.
             unsafe {
@@ -608,15 +677,26 @@ impl Made {
         // SAFETY: the library's context, on the thread that presents.
         unsafe {
             if each != 0 && each != self.count {
+                inside(1);
+                let began = Instant::now();
                 let result = (self.api.generated)(self.context, each);
-                tracing::info!(result = api::says(result), "XeSS frame generation: {}", name(each));
+                inside(0);
+                let ms = began.elapsed().as_millis() as u64;
+                tracing::info!(ms, result = api::says(result), "XeSS frame generation: {}", name(each));
                 self.count = each;
                 self.first = true;
             }
             if (each != 0) != self.on {
                 self.on = each != 0;
                 self.first = true;
+                inside(2);
+                let began = Instant::now();
                 let result = (self.api.enable)(self.context, u32::from(self.on));
+                inside(0);
+                let ms = began.elapsed().as_millis() as u64;
+                if ms >= 100 {
+                    tracing::info!(ms, on = self.on, "XeSS frame generation: turned on or off");
+                }
                 if result != 0 {
                     tracing::warn!(on = self.on, result = api::says(result), "XeSS frame generation: turned on or off");
                 }
@@ -756,8 +836,7 @@ impl Split {
                 _ => Ok(()),
             }
         });
-        static FRAMES: AtomicU32 = AtomicU32::new(0);
-        if FRAMES.fetch_add(1, Relaxed) < 2 || told.is_err() && made.failed < 3 {
+        if NAMED.fetch_add(1, Relaxed) < 2 || told.is_err() && made.failed < 3 {
             // SAFETY: plain queries.
             let of = |t: &ID3D12Resource| unsafe { t.GetDesc() };
             let of = |t: &ID3D12Resource| (of(t).Width, of(t).Height, of(t).Format.0);
@@ -788,10 +867,13 @@ pub(crate) fn before() {
         // SAFETY: the library's context.
         unsafe { (made.api.present_id)(made.context, made.presented) };
     }
+    PRESENTS.fetch_add(1, Relaxed);
+    inside(3);
 }
 
 /// Right after the present, which took `took`: what became of it.
 pub(crate) fn after_present(took: Duration) {
+    inside(0);
     let mut held = held();
     let Some(made) = held.as_mut() else { return };
     let mut status = api::Status::default();

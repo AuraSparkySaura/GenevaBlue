@@ -19,7 +19,7 @@ use windows_sys::Win32::System::Threading::{
     SuspendThread, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION, THREAD_SUSPEND_RESUME,
 };
 
-use crate::crash::{MAX_FRAMES, locate, unwind_into};
+use crate::crash::{MAX_FRAMES, Sixteen, locate, unwind_copied};
 
 /// Reads `stacks` and, if set, starts a thread that prints every
 /// thread's stack at each listed time (seconds from now).
@@ -58,8 +58,7 @@ struct BasicInfo {
 struct Aligned(CONTEXT);
 
 /// Prints every other thread's stack to stderr. Each thread is suspended
-/// only while its context is read and unwound into a buffer allocated
-/// beforehand (it may hold the heap lock).
+/// only while its context and its stack are copied ([`frames_of`]).
 pub fn dump_stacks() {
     let ids = thread_ids();
     larp_core::errln!("larp: stacks of {} threads", ids.len());
@@ -161,6 +160,10 @@ pub fn thread_ids() -> Vec<u32> {
 }
 
 /// The thread's frames and its current and base scheduling priority (0-31).
+///
+/// geneva (1 Jan 2027): it stands still only while its stack is copied into memory allocated before; its calls are found from the copy. The
+/// unwinder waits for a lock of the system's (the table of the loaded modules), and before, it was asked while the thread stood: one that was
+/// just loading a module would have held that lock for ever, and everything with it.
 fn frames_of(thread: HANDLE) -> (Vec<u64>, (i32, i32)) {
     let mut frames = Vec::with_capacity(MAX_FRAMES);
     let mut info: BasicInfo = BasicInfo {
@@ -190,17 +193,27 @@ fn frames_of(thread: HANDLE) -> (Vec<u64>, (i32, i32)) {
     // SAFETY: zeroed is a valid CONTEXT.
     let mut context = Aligned(unsafe { std::mem::zeroed() });
     context.0.ContextFlags = CONTEXT_FULL_AMD64;
-    // SAFETY: suspends, reads and resumes a thread that is not this one;
-    // nothing between suspend and resume allocates or takes a lock the
-    // thread could hold besides the unwinder's own.
-    unsafe {
+    // (Room for all of it: of a stack that is cut, the unwinder would read what lies behind the last call's piece.)
+    let mut stack: Vec<Sixteen> = Vec::with_capacity(high.saturating_sub(low) / 16);
+    // SAFETY: suspends, reads and resumes a thread that is not this one; nothing in between allocates or takes a lock. From its stack
+    // pointer to its base a stack is there, and the copy has the room.
+    let read = unsafe {
         if SuspendThread(thread) == u32::MAX {
             return (frames, (info.priority, info.base_priority));
         }
-        if GetThreadContext(thread, &mut context.0) != 0 {
-            unwind_into(context.0, low, high, &mut frames);
+        let read = GetThreadContext(thread, &mut context.0) != 0;
+        // (Both ends of a stack divide by 16, so this is still within it.)
+        let at = context.0.Rsp as usize & !15;
+        if read && (low..high).contains(&at) {
+            let pieces = (high - at) / 16;
+            std::ptr::copy_nonoverlapping(at as *const Sixteen, stack.as_mut_ptr(), pieces);
+            stack.set_len(pieces);
         }
         ResumeThread(thread);
+        read
+    };
+    if read {
+        unwind_copied(context.0, context.0.Rsp & !15, &stack, &mut frames);
     }
     (frames, (info.priority, info.base_priority))
 }
@@ -231,5 +244,58 @@ fn name_of(thread: HANDLE) -> String {
         let text = String::from_utf16_lossy(std::slice::from_raw_parts(name, len));
         LocalFree(name.cast::<c_void>());
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Some calls deep, with room on the stack between them, and with numbers that are kept over the call (built for a release: in vector
+    /// registers, which each call puts on the stack).
+    #[inline(never)]
+    fn down(levels: u32, tell: &std::sync::mpsc::Sender<u32>, wait: &std::sync::mpsc::Receiver<()>) -> f64 {
+        let room = std::hint::black_box([f64::from(levels); 700]);
+        let [a, b] = std::hint::black_box([f64::from(levels) * 1.5, 0.25]);
+        if levels > 0 {
+            return down(levels - 1, tell, wait) * a + b + room[levels as usize];
+        }
+        // SAFETY: a plain query.
+        tell.send(unsafe { GetCurrentThreadId() }).unwrap();
+        let _ = wait.recv();
+        room[3] + a * b
+    }
+
+    /// The calls of a thread that stands, found on its stack itself, as before the copy.
+    fn in_place(id: u32) -> Vec<u64> {
+        let (thread, mut frames) = (open(id).unwrap(), Vec::with_capacity(MAX_FRAMES));
+        let mut info = BasicInfo { exit_status: 0, teb: std::ptr::null(), client_id: [0; 2], affinity: 0, priority: 0, base_priority: 0 };
+        // SAFETY: as [`frames_of`]; the thread waits and loads nothing.
+        unsafe {
+            NtQueryInformationThread(thread.0, ThreadBasicInformation, (&raw mut info).cast(), size_of::<BasicInfo>() as u32, std::ptr::null_mut());
+            let (high, low) = (info.teb.add(1).read(), info.teb.add(2).read());
+            let mut context = Aligned(std::mem::zeroed());
+            context.0.ContextFlags = CONTEXT_FULL_AMD64;
+            assert_ne!(SuspendThread(thread.0), u32::MAX);
+            assert_ne!(GetThreadContext(thread.0, &mut context.0), 0);
+            crate::crash::unwind_into(context.0, low, high, &mut frames);
+            ResumeThread(thread.0);
+        }
+        frames
+    }
+
+    #[test]
+    fn a_copied_stack_tells_the_same_calls() {
+        let ((tell, told), (go, wait)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel());
+        let thread = std::thread::spawn(move || down(9, &tell, &wait));
+        let id = told.recv().unwrap();
+        // (Until it waits.)
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let (copied, before) = (thread_calls(id), in_place(id));
+        assert_eq!(copied, before);
+        let deep = copied.iter().filter(|&&at| copied.iter().filter(|&&other| other == at).count() >= 8).count();
+        assert!(deep >= 8 && copied.len() > 14, "{} calls, {deep} of the one that calls itself", copied.len());
+        go.send(()).unwrap();
+        thread.join().unwrap();
     }
 }

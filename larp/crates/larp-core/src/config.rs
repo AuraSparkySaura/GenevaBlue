@@ -10,7 +10,7 @@ pub mod player;
 mod profile;
 mod values;
 pub use values::{beside_the_program, detail_asked};
-pub use profile::{PREVIOUS, Profile, Waits, active, inherit, install, previous, unfinished_setup};
+pub use profile::{PREVIOUS, Profile, STOOD_STILL, Waits, active, inherit, install, previous, unfinished_setup};
 
 /// See [`start_again_with`].
 static STARTED_AS: std::sync::OnceLock<Vec<std::ffi::OsString>> = std::sync::OnceLock::new();

@@ -104,11 +104,18 @@ pub(crate) fn start(device: &ID3D12Device) {
     }
     let device = device.clone();
     let run = move || {
+        /// However it ends, nobody waits for it any more.
+        struct Over;
+        impl Drop for Over {
+            fn drop(&mut self) {
+                WORKS.store(false, Relaxed);
+                GROWN.notify_all();
+            }
+        }
+        let _over = Over;
         if let Err(e) = keep_ahead(&device) {
             tracing::warn!(error = %e, "command allocators: growing them ahead ended");
         }
-        WORKS.store(false, Relaxed);
-        GROWN.notify_all();
     };
     if let Err(e) = std::thread::Builder::new().name("larp-allocators".into()).spawn(run) {
         WORKS.store(false, Relaxed);

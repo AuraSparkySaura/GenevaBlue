@@ -29,6 +29,8 @@ const MOST: [u32; 3] = [200, 15, 40];
 const EVERY: Duration = Duration::from_millis(5);
 const COUNTED: Duration = Duration::from_millis(500);
 const SAID: Duration = Duration::from_secs(60);
+/// geneva (1 Jan 2027): a freeze is written once it is over, or after so many milliseconds: one that never ends was never written.
+const LASTS: f64 = 5_000.0;
 /// Calls of a thread that are written; more of them, up to [`DEEPEST`], until [`OURS`] of the layer's own stand among them.
 const DEEP: usize = 16;
 const DEEPEST: usize = 48;
@@ -182,6 +184,8 @@ struct Freeze {
     what: Stands,
     longest: f64,
     shots: Vec<Shot>,
+    /// It was written while it lasted ([`LASTS`]).
+    written: bool,
 }
 
 /// The threads that could run and had no processor, over the looks since the last line.
@@ -279,6 +283,7 @@ impl Freeze {
 /// Starts the thread that looks (`stall_s` asked for).
 pub(crate) fn start(reader: Reader) {
     static ONCE: std::sync::Once = std::sync::Once::new();
+    crate::stall::reads_with(reader);
     if larp_core::config::active().stall_s.is_none_or(|s| s == 0) {
         return;
     }
@@ -308,6 +313,7 @@ fn watch(reader: Reader) {
         let at = stands(crate::host::sending_for(), frame, now.duration_since(since).as_secs_f64() * 1e3);
         if freeze.as_ref().is_some_and(|f| at.is_none_or(|a| a.0 != f.what))
             && let Some(over) = freeze.take()
+            && !over.written
         {
             over.say(looked.iter().sum(), &reader, frame);
         }
@@ -322,12 +328,16 @@ fn watch(reader: Reader) {
                     continue;
                 }
                 looked[place] += 1;
-                freeze = Some(Freeze { what, longest: ms, shots: Vec::new() });
+                freeze = Some(Freeze { what, longest: ms, shots: Vec::new(), written: false });
             }
             if let Some(f) = &mut freeze {
                 f.longest = ms;
                 if f.shots.len() < SHOTS && ms >= from * f64::from(1u32 << f.shots.len()) {
                     f.shots.push(look(&reader, &mut list, &before, ms));
+                }
+                if ms >= LASTS && !f.written {
+                    f.written = true;
+                    f.say(looked.iter().sum(), &reader, frame);
                 }
             }
             continue;

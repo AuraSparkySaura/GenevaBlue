@@ -10,10 +10,10 @@ The title's own processor code runs as it is. geneva stands in for the console's
 |---|---|
 | Made and measured on | Core Ultra 7 255H, Arc 140T, 32 GB shared, driver 32.0.101.9261, Windows 11 |
 | Picture | 960x544 drawn, enlarged to the window by Intel XeSS. No ray tracing |
-| Speed with frame generation 2x, as it starts (2.5 hours of play, the build before this one) | in the middle 16 pictures drawn and 32 shown a second; slowest 1%: 12 drawn, 24 shown |
+| Speed with frame generation 2x, as it starts (2.3 hours in the world, 1.0.1) | in the middle 15 pictures drawn and 31 shown a second; slowest 1%: 12 drawn, 24 shown |
 | Speed without it (5 h 46 min, one build earlier) | in the middle 19 a second; slowest 1%: 14 |
-| This version | played for about 11 minutes so far: no errors, 19 drawn and 38 shown a second in the middle |
-| Other cards | nobody has run this version on one yet. See [Another weak PC](#another-weak-pc) |
+| This version | passed its tests, not played yet. 1.0.1 was played for 2.5 hours here without a fault |
+| Other PCs | on one the version before this stood still for good at the first scene of the world ([known faults](#known-faults)). Other cards: see [Another weak PC](#another-weak-pc) |
 | Aim, not reached | 30 drawn pictures a second with the look as it is, the slowest 1% at 20 or more |
 
 To play: [what you need](#what-you-need), [get started](#get-started), [if something goes wrong](#if-something-goes-wrong), [keys](#keys), [known faults](#known-faults). To learn from it: [what was done, and why](#what-was-done-and-why), [what is right only on this laptop](#what-is-right-only-on-this-laptop), [another weak PC](#another-weak-pc).
@@ -43,12 +43,12 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 | What you see | What to do |
 |---|---|
 | It says that too little memory is free | Close the browser. `play.cmd anyway` starts all the same |
-| The window stays black and says that it sets up Intel's frame generation | Let it work: 20 seconds here, longer on some computers, and only once for each graphics driver. After 3 minutes the title starts without it, and the next start asks whether to try again. To do without it for good set Frame generation to Off in the settings window |
+| The window stays black and says that it sets up Intel's frame generation | Let it work: about 30 seconds here with the charger in and 100 on battery, longer on some computers, and only once for each graphics driver. After 3 minutes the title starts without it, and the next start asks whether to try again. To do without it for good set Frame generation to Off in the settings window |
 | It closes while it makes shaders | Start it again: it goes on where it was. If memory ran out, set `pipeline_workers = 2` |
 | A launcher says that a DLL or the Visual C++ runtime is missing (0xC0000135), and it is installed | Look at the last line of its details. If it names `game_scarlett_master.exe`, the launcher starts the title itself in place of geneva: set the executable to `app\geneva.exe` ([With a launcher](#with-a-launcher)) |
 | "device removed" or 0x887A0006: Windows took the card away | One change at a time: put `#` before `checks_off` in `lists\live.txt`, then `list_cut = 128`, then `compute_queue = 0` |
 | The picture lags or tears in fast turns | That is frame generation. F4 switches it off |
-| It hangs | End geneva in the Task Manager. The log is packed all the same |
+| The picture stands still for good | Wait half a minute, then end geneva in the Task Manager. If Intel's frame generation had only just begun, the settings window says so at the next start: choose Off there. Please send us the report and the small file `stalls.log` from the folder `data` (with ViceLauncher `app\data`): it says who waited for whom |
 | You want to begin from nothing | Delete the folder `cache`. Your saves are in the folder `data` |
 | You want it gone | Delete geneva's folder (your saves are in it, in `data`). Only Intel's driver keeps a cache file of its own, as for every program |
 
@@ -134,7 +134,7 @@ Least memory free in that run: 5.0 GB; with frame generation 5.2 GB.
 | Slowly changing light is renewed in two pictures of six (`pair_shaders`) | It costs the same every time and hardly changes | 1.2 (one trial while walking, so weak) |
 | No ray tracing, and a little light for rooms in its place (`rt = off`, `room_light`) | One traced ray costs far more than the card has; without any, rooms were black | F2 and F3 change it |
 | Frame generation by Intel's XeSS (`frame_generation = 2x`) | The rest of the way to a smooth picture | 21.5 drawn became 17.6 drawn and 35 shown. It costs 10.3 ms and 0.6 GB, and the answer to your hands is that of the drawn pictures. F4 |
-| Intel's frame generation sets itself up beside the title | At its first start it makes programs of its own. That was inside the title's first picture: 18 seconds here, more than 30 on another PC, and after 30 the title takes itself for hung and ends | a first start that gets through, and the title loads meanwhile |
+| Intel's frame generation sets itself up beside the title | At its first start it makes programs of its own. That was inside the title's first picture: 18 seconds here, more than 30 on another PC, and after 30 the title takes itself for hung and ends. It made more of them at the first scene of the world, where the picture stood for 9.5 seconds here and for 36 on battery: those are made in the set up now too | a first start that gets through, and the title loads meanwhile |
 | The crash recorder notes only our own labels (`dred_labels_only`) | Microsoft's recorder at full detail is part of every picture | 82.6 to 70.6 (two runs compared) |
 
 
@@ -227,7 +227,7 @@ Leave about 4 GB of memory free: at 1 to 2 GB free pictures took 65 ms and more 
 - Shade is flatter than on the console, as no rays are traced.
 - Short freezes when many textures come in at once.
 - The laptop froze once after 2.5 hours; the cause is not known. It did not come back in three later runs of up to 5 h 46 min.
-- This version has been played for about 11 minutes so far, in two starts on the laptop above: a motel, its rooms and the street in front of it, from late afternoon to sunrise. The first of the two showed rooms nearly black by day. That is cured, but no room has been looked at by day since.
+- On one other PC the version before this one stood still for good at the first scene of the world. The cause is not proven. This version moves what Intel's frame generation did at that moment into its set up, takes out places where one part of geneva could wait for another for ever, and asks at the next start whether to go without frame generation if it happens there again.
 
 ## Keys
 

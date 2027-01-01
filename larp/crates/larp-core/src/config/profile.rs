@@ -40,6 +40,9 @@ pub fn unfinished_setup(cache: &Path) -> PathBuf {
     cache.join("frame-generation-setup.txt")
 }
 
+/// What that file says after a run that stood still when frame generation made its first pictures.
+pub const STOOD_STILL: &str = "The game stood still when Intel's frame generation made its first pictures.";
+
 // Process handoff is not user input and must never be accepted in a profile.
 pub const PREVIOUS: &str = "LARP_RELAUNCHED_FROM";
 pub fn inherit(command: &mut std::process::Command, handle: usize) {

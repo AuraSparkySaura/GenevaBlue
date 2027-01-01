@@ -114,7 +114,7 @@ static COARSE: AtomicU64 = AtomicU64::new(0);
 
 /// [`COARSE`], or the clock itself while nothing keeps it (the watching
 /// thread not started, or `stall_s=0`).
-fn coarse() -> u64 {
+pub(crate) fn coarse() -> u64 {
     match COARSE.load(Relaxed) {
         0 => now_ms(),
         at => at,
@@ -248,6 +248,25 @@ fn after_s() -> u64 {
     *S.get_or_init(|| larp_core::config::active().stall_s.unwrap_or(20))
 }
 
+/// geneva (1 Jan 2027): a stand that lasts is said again after so many seconds, with the calls of the threads that wait
+/// ([`calls_of_the_waiting`]). A launcher passes on only a log's last lines, and those of the stand's beginning are far above
+/// them by then: a title stood still for three and a half minutes on another PC, and nothing that came through said who held
+/// the others up. The last is shortly before the title ends itself (`crate::pipeline` keeps its watchdog quiet for three
+/// minutes, and it waits 30 s more).
+const AGAIN: [u64; 2] = [60, 200];
+
+/// The seconds without a new frame after which a stall already said `said` times is said once more; `after`: [`after_s`].
+fn due(said: usize, after: u64) -> Option<u64> {
+    match said {
+        0 => Some(after),
+        1 => Some(3 * after),
+        n => AGAIN.get(n - 2).map(|&at| at.max(3 * after + n as u64)),
+    }
+}
+
+/// Seconds without a new frame after which a run may be lost ([`crate::xefg::stands`]).
+const LOST_S: u64 = 30;
+
 /// Starts the thread that watches for stalls, once.
 pub(crate) fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -264,6 +283,8 @@ pub(crate) fn start() {
             let mut said = 0;
             // The world was on the screen when the frame under way began.
             let mut world = false;
+            // The next start is told of this stand.
+            let mut noted = false;
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(100));
                 COARSE.store(now_ms(), Relaxed);
@@ -272,10 +293,16 @@ pub(crate) fn start() {
                 if now != frame {
                     (frame, since, said) = (now, std::time::Instant::now(), 0);
                     world = !crate::frame::flat();
+                    if std::mem::take(&mut noted) {
+                        crate::xefg::moves_again();
+                    }
                     continue;
                 }
                 let s = since.elapsed().as_secs();
-                if (said == 0 && s >= after_s()) || (said == 1 && s >= 3 * after_s()) {
+                if s >= LOST_S && !noted {
+                    noted = crate::xefg::stands();
+                }
+                if due(said, after_s()).is_some_and(|due| s >= due) {
                     said += 1;
                     say(&format!("no frame begun for {s} s (frame {frame})"));
                     if said == 1 && world && larp_core::config::active().stall_s.is_some() {
@@ -284,10 +311,36 @@ pub(crate) fn start() {
                     if said == 2 {
                         stacks("still no frame");
                     }
+                    if said > 2 {
+                        calls_of_the_waiting();
+                    }
                 }
             }
         });
     });
+}
+
+/// What reads a thread's calls (`crate::freeze::start` is given it).
+static READER: std::sync::OnceLock<crate::looks::Reader> = std::sync::OnceLock::new();
+
+/// Keeps `reader` for [`calls_of_the_waiting`].
+pub(crate) fn reads_with(reader: crate::looks::Reader) {
+    let _ = READER.set(reader);
+}
+
+/// The calls of the threads that noted a wait and of the one that sends to the card, a line each.
+fn calls_of_the_waiting() {
+    let Some(reader) = READER.get() else { return };
+    let taken = (TAKEN.load(Relaxed) as usize).min(SLOTS);
+    let waits = |s: &&Slot| !matches!(Doing::from(s.what.load(Relaxed)), Doing::Nothing | Doing::Idle);
+    let mut ids: Vec<u32> = SLOT[..taken].iter().filter(waits).map(|s| s.thread.load(Relaxed)).collect();
+    ids.push(crate::host::submitter());
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids.into_iter().filter(|&id| id != 0 && id != thread_id()) {
+        let calls: String = (reader.calls)(id).iter().map(|&at| format!(" {}", (reader.place)(at as usize))).collect();
+        tracing::warn!("  stall: thread {id} \"{}\" stands at:{calls}", name_of(id));
+    }
 }
 
 /// What prints every thread's stack (`larp_loader::dump_stacks`,
@@ -392,8 +445,9 @@ pub(crate) fn say(why: &str) {
         format!("last taken by thread {t} \"{}\" {} ms ago", name_of(t as u32), now.saturating_sub(at))
     };
     let head = format!(
-        "stall: {why}; {}; {} threads of ours noted a wait ({idle} more idle); guards' lock {} ({}), journal's {} ({}); {}",
+        "stall: {why}; {}{}; {} threads of ours noted a wait ({idle} more idle); guards' lock {} ({}), journal's {} ({}); {}",
         crate::host::submitting_now(),
+        crate::xefg::state(),
         lines.len(),
         if locks.0 { "held" } else { "free" },
         taker(0),
@@ -419,4 +473,12 @@ pub(crate) fn say(why: &str) {
     for line in lines.iter().chain(&queues) {
         tracing::warn!("  stall: {line}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_stand_that_lasts_is_said_again() {
+    assert_eq!((0..5).map(|said| due(said, 1)).collect::<Vec<_>>(), [Some(1), Some(3), Some(60), Some(200), None]);
+    // (Twenty seconds by default: the third is not said with the second.)
+    assert_eq!((0..5).map(|said| due(said, 20)).collect::<Vec<_>>(), [Some(20), Some(60), Some(62), Some(200), None]);
 }
