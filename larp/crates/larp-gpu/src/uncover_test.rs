@@ -185,7 +185,7 @@ fn mask_of(card: &mut Card, format: DXGI_FORMAT, depth: &[f32], motion: &[[f32; 
     let pass = Pass::new(&card.device).unwrap();
     let ours = pass.ours(&card.device, size).unwrap();
     // (The motion vectors here are of half texels: the scale is heeded.)
-    let frame = Frame { depth: &near, motion: &moved, reactive: share.as_ref(), size, scale: [2.0, 2.0] };
+    let frame = Frame { depth: &near, motion: &moved, reactive: share.as_ref(), size, scale: [2.0, 2.0], reset: true, seen: None };
     let formats = [crate::fog::depth_view(format).unwrap(), DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R8_UNORM];
     for _ in 0..3 {
         pass.commands(&card.device, &card.list, &frame, formats, &ours);
@@ -216,6 +216,132 @@ fn marked_is_what_the_bar_has_left() {
                 assert_eq!(mask[i], doubt, "format {} at {x},{y}", format.0);
             }
         }
+    }
+}
+
+/// The size of the two tests below: of the game's shape, and the ground's rows near enough to each other.
+const WIDE: usize = 480;
+const HIGH: usize = 272;
+
+/// The mask of the second of two pictures, each its depth, its motion vectors in texels and its camera.
+fn mask_after(card: &mut Card, pictures: [(&[f32], &[[f32; 2]], Option<crate::dlssfg::Seen>); 2]) -> Vec<u8> {
+    let size = [WIDE as u32, HIGH as u32];
+    let pass = Pass::new(&card.device).unwrap();
+    let ours = pass.ours(&card.device, size).unwrap();
+    let formats = [DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R8_UNORM];
+    let mut held = Vec::new();
+    for (i, (depth, motion, seen)) in pictures.into_iter().enumerate() {
+        let near = card.texture(size, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE);
+        let moved = card.texture(size, DXGI_FORMAT_R32G32_FLOAT, D3D12_RESOURCE_FLAG_NONE);
+        card.fill(&near, DXGI_FORMAT_R32_FLOAT, depth);
+        card.fill(&moved, DXGI_FORMAT_R32G32_FLOAT, motion);
+        let frame = Frame { depth: &near, motion: &moved, reactive: None, size, scale: [1.0, 1.0], reset: i == 0, seen };
+        pass.commands(&card.device, &card.list, &frame, formats, &ours);
+        held.push((near, moved));
+    }
+    card.read(&ours.mask, DXGI_FORMAT_R8_UNORM)
+}
+
+const PLANES: [f32; 2] = [10000.0, 0.05];
+const FOV: f32 = 0.9;
+
+/// A camera a metre and a half above the ground, `ahead` metres on its way and turned by `turn`.
+fn camera(ahead: f32, turn: f32) -> crate::dlssfg::Camera {
+    let (s, c) = turn.sin_cos();
+    crate::dlssfg::Camera {
+        matrix: [[c, 0.0, -s, 0.0], [0.0, 1.0, 0.0, 0.0], [s, 0.0, c, 0.0], [300.0, 1.5, 70.0 - ahead, 1.0]],
+        near: PLANES[1],
+        far: PLANES[0],
+        fov_degrees: FOV.to_degrees(),
+        aspect: WIDE as f32 / HIGH as f32,
+    }
+}
+
+/// What has left the picture is marked where it stood, with the camera known and without; a second picture in which nothing moved is
+/// marked nowhere.
+#[test]
+#[ignore = "needs the card"]
+fn marked_is_where_something_stood_that_is_gone() {
+    let mut card = Card::new();
+    let still = vec![[0f32; 2]; WIDE * HIGH];
+    let wall = vec![0.002f32; WIDE * HIGH];
+    let pole: Vec<f32> = (0..WIDE * HIGH).map(|i| if i % WIDE < 9 || (50..60).contains(&(i % WIDE)) { 0.02 } else { 0.002 }).collect();
+    let seen = crate::dlssfg::Seen::of(&camera(0.0, 0.3), PLANES, FOV, true);
+    assert!(seen.is_some());
+    for seen in [None, seen] {
+        let mask = mask_after(&mut card, [(&pole, &still, seen), (&wall, &still, seen)]);
+        for (i, m) in mask.iter().enumerate() {
+            let x = i % WIDE;
+            assert_eq!(*m, if x < 9 || (50..60).contains(&x) { 255 } else { 0 }, "camera {} at {x},{}", seen.is_some(), i / WIDE);
+        }
+        let mask = mask_after(&mut card, [(&pole, &still, seen), (&pole, &still, seen)]);
+        assert!(mask.iter().all(|m| *m == 0), "camera {}: nothing moved", seen.is_some());
+    }
+}
+
+/// The camera drives forward behind a car: of the ground, which stands still, just what the car stood before a picture ago is marked,
+/// though that ground was farther off then than the car is now. And a turn on the spot marks only what comes in.
+#[test]
+#[ignore = "needs the card"]
+fn marked_is_the_ground_from_under_the_car() {
+    let mut card = Card::new();
+    let (tan, aspect) = ((FOV / 2.0).tan(), WIDE as f32 / HIGH as f32);
+    let nearness = |z: f32| (PLANES[1] * PLANES[0] / z - PLANES[1]) / (PLANES[0] - PLANES[1]);
+    let car = |x: usize, y: usize| (150..330).contains(&x) && (120..245).contains(&y);
+    const REAR: f32 = 3.7;
+    for (ahead, turn) in [(1.4f32, 0.0f32), (0.0, 0.05), (1.4, -0.03), (-0.6, 0.0)] {
+        // The ground's texels: how far each is, and where it was with the camera before.
+        let distance = |y: usize| {
+            let up = (1.0 - 2.0 * (y as f32 + 0.5) / HIGH as f32) * tan;
+            if up < -1e-4 { (1.5 / -up).min(9000.0) } else { 9000.0 }
+        };
+        let picture = |_: usize| (0..WIDE * HIGH).map(|i| nearness(if car(i % WIDE, i / WIDE) { REAR } else { distance(i / WIDE) })).collect::<Vec<f32>>();
+        let (s, c) = turn.sin_cos();
+        let past = |x: usize, y: usize| {
+            let z = distance(y);
+            let (vx, vy) = ((2.0 * (x as f32 + 0.5) / WIDE as f32 - 1.0) * tan * aspect * z, (1.0 - 2.0 * (y as f32 + 0.5) / HIGH as f32) * tan * z);
+            // To the world (the camera looks down its negative third axis), from there to the camera before: at the start, not turned.
+            let (wx, wz) = (c * vx - s * z, -s * vx - c * z - ahead);
+            let before = -wz;
+            [(wx / (before * tan * aspect) + 1.0) / 2.0 * WIDE as f32 - 0.5, (1.0 - vy / (before * tan)) / 2.0 * HIGH as f32 - 0.5]
+        };
+        let motion: Vec<[f32; 2]> = (0..WIDE * HIGH)
+            .map(|i| {
+                let (x, y) = (i % WIDE, i / WIDE);
+                let p = past(x, y);
+                if car(x, y) { [0.0; 2] } else { [p[0] - x as f32, p[1] - y as f32] }
+            })
+            .collect();
+        let seen = |ahead, turn| crate::dlssfg::Seen::of(&camera(ahead, turn), PLANES, FOV, true);
+        let (first, second) = (seen(0.0, 0.0), seen(ahead, turn));
+        assert!(first.is_some() && second.is_some());
+        let none = vec![[0f32; 2]; WIDE * HIGH];
+        let (one, two) = (picture(0), picture(1));
+        let mask = mask_after(&mut card, [(&one, &none, first), (&two, &motion, second)]);
+        let (mut marked, mut free) = (0, 0);
+        for (i, m) in mask.iter().enumerate() {
+            let (x, y) = (i % WIDE, i / WIDE);
+            let [u, v] = past(x, y);
+            // (The car moves by itself: the first way, which also marks it where ground that is nearer than it now was behind it.)
+            if car(x, y) {
+                continue;
+            }
+            if u < -0.5 || v < -0.5 || u > WIDE as f32 - 0.5 || v > HIGH as f32 - 0.5 {
+                assert_eq!(*m, 255, "{ahead} {turn}: from outside at {x},{y}");
+                continue;
+            }
+            // (At the car's rim the nearest around is meant, and half a texel is neither.)
+            let rim = (149..331).contains(&x) && (119..246).contains(&y);
+            let (inside, clear) = ((151.0..328.0).contains(&u) && (121.0..243.0).contains(&v), !(149.0..331.0).contains(&u) || !(119.0..246.0).contains(&v));
+            if !rim && inside && distance(y) + ahead > REAR * 1.1 {
+                assert_eq!(*m, 255, "{ahead} {turn}: covered a picture ago at {x},{y} (from {u:.1},{v:.1})");
+                marked += 1;
+            } else if clear {
+                assert_eq!(*m, 0, "{ahead} {turn}: seen a picture ago at {x},{y} (from {u:.1},{v:.1})");
+                free += 1;
+            }
+        }
+        assert!(free > 50_000 && (ahead <= 0.0 || marked > 1500), "{ahead} {turn}: {marked} marked, {free} free");
     }
 }
 

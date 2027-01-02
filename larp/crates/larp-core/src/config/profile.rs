@@ -300,6 +300,7 @@ options! {value,reference;
     piece_rest: u64 = value.parse()?;
     pipeline_workers: usize = bounded(value,1,24)?;
     pix: bool = presence(value)?;
+    present_lines: u32 = bounded(value,720,2160)?;
     present_size: String = choice(value, "first|window|default")?;
     rain_fix: bool = flag(value)?;
     readback_once: bool = flag(value)?;

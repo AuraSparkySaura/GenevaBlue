@@ -4,7 +4,12 @@ use windows::core::Interface;
 
 /// `pixels`, `[w, h]` of them, laid into a picture of `to`: finished at its own size first, then enlarged, by the pass's own
 /// commands; and the picture finished at its own size.
-fn laid(pixels: &[[u8; 4]], [w, h]: [u32; 2], to: [u32; 2]) -> (Vec<[u8; 4]>, Vec<[u8; 4]>) {
+fn laid(pixels: &[[u8; 4]], size: [u32; 2], to: [u32; 2]) -> (Vec<[u8; 4]>, Vec<[u8; 4]>) {
+    laid_as(pixels, size, to, How::Fit)
+}
+
+/// The same, or with `How::Smooth` finished as it is laid, into a picture that was pink.
+fn laid_as(pixels: &[[u8; 4]], [w, h]: [u32; 2], to: [u32; 2], how: How) -> (Vec<[u8; 4]>, Vec<[u8; 4]>) {
     let host = crate::host::host().expect("graphics device");
     let device = &host.device;
     let format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -69,7 +74,8 @@ fn laid(pixels: &[[u8; 4]], [w, h]: [u32; 2], to: [u32; 2]) -> (Vec<[u8; 4]>, Ve
         list.CopyTextureRegion(&picture(&plane), 0, 0, 0, &rows(&sent, [w, h]), None);
         list.ResourceBarrier(&[crate::host::transition(&plane, D3D12_RESOURCE_STATE_COPY_DEST, shown)]);
         let own = finished(host, &list, &plane, [w, h], format).expect("a finished picture");
-        assert!(record(host, &list, &back, to, format, &own, format, How::Fit));
+        list.ClearRenderTargetView(host.rtv(0, Some(&back), None), &[1.0, 0.0, 1.0, 1.0], None);
+        assert!(record(host, &list, &back, to, format, if how == How::Smooth { &plane } else { &own }, format, how));
         list.ResourceBarrier(&[crate::host::transition(&own, shown, copied), crate::host::transition(&back, target, copied)]);
         list.CopyTextureRegion(&rows(&read[0], [w, h]), 0, 0, 0, &picture(&own), None);
         list.CopyTextureRegion(&rows(&read[1], to), 0, 0, 0, &picture(&back), None);
@@ -120,4 +126,45 @@ fn a_picture_is_enlarged_to_the_window_and_only_its_detail_made_clearer() {
     let (alone, _) = laid(&of(&|x, y| faint(x == 90 && y == 50)), size, to);
     let grain = alone[50 * 192 + 90][0];
     assert!((104..=107).contains(&grain), "{grain}");
+    // In a picture of another shape it is the same, in the middle, with black beside it: above and below, and left and right.
+    let any = of(&|x, y| [(x * 7 + y * 3) as u8, (x * y / 5) as u8, if (x / 9 + y / 5) % 2 == 0 { 220 } else { 30 }, 255]);
+    let (own, flat) = laid_as(&any, size, [192, 120], How::Smooth);
+    let (_, back) = laid(&any, size, to);
+    let (_, wide) = laid(&any, size, [400, 169]);
+    for (i, p) in flat.iter().enumerate() {
+        let (x, y) = (i % 192, i / 192);
+        let inside = (6..114).contains(&y);
+        assert_eq!(*p, if inside { own[(y - 6) * 192 + x] } else { [0, 0, 0, 255] }, "{x} {y}");
+    }
+    for (i, p) in wide.iter().enumerate() {
+        let (x, y) = (i % 400, i / 400);
+        let inside = (50..350).contains(&x);
+        // (It reads between texels: the corner of the plane elsewhere may turn a last bit.)
+        let want = if inside { back[y * 300 + x - 50] } else { [0, 0, 0, 255] };
+        let off = p.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(off <= if inside { 2 } else { 0 }, "{x} {y} {p:?} {want:?}");
+    }
+}
+
+#[test]
+fn a_plane_keeps_its_shape_in_the_middle_of_the_picture() {
+    // A screen of 16:10; the same for the title's picture and its interface of twice the size.
+    assert_eq!(place([3000, 1876], [1920, 1080]), [0, 94, 3000, 1688]);
+    assert_eq!(place([3000, 1876], [3840, 2160]), [0, 94, 3000, 1688]);
+    // A wide screen and a tall one.
+    assert_eq!(place([3440, 1440], [1920, 1080]), [440, 0, 2560, 1440]);
+    assert_eq!(place([1280, 1024], [1920, 1080]), [0, 152, 1280, 720]);
+    // All of it where the shapes are the same, or as good as.
+    for (window, plane) in [([1920, 1080], [3840, 2160]), ([2971, 1671], [1920, 1080]), ([1366, 768], [1920, 1080]), ([300, 169], [192, 108])] {
+        assert_eq!(place(window, plane), [0, 0, window[0], window[1]]);
+    }
+    // (None that is nothing.)
+    assert_eq!(place([1920, 1200], [0, 1080]), [0, 0, 1920, 1200]);
+    // What is beside it and the plane fill the picture once.
+    for window in [[3000, 1876], [3440, 1440], [1280, 1024], [1920, 1080], [801, 601]] {
+        let at = place(window, [1920, 1080]);
+        let bars: i64 = beside(window, at).iter().map(|r| i64::from(r.right - r.left) * i64::from(r.bottom - r.top)).sum();
+        assert_eq!(bars + i64::from(at[2]) * i64::from(at[3]), i64::from(window[0]) * i64::from(window[1]), "{window:?}");
+        assert!(at[0] + at[2] <= window[0] && at[1] + at[3] <= window[1]);
+    }
 }

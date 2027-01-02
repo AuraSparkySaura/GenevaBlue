@@ -73,15 +73,12 @@ pub extern "system" fn CreateWindowExW(
     instance: HINSTANCE,
     param: *const c_void,
 ) -> HWND {
-    let (x, y, width, height) = fit(parent, x, y, width, height);
     // SAFETY: the title's own arguments, forwarded (the size fitted).
-    let hwnd = unsafe {
+    made(parent, style, ex_style, (x, y, width, height), |style, ex_style, [x, y, width, height]| unsafe {
         wm::CreateWindowExW(
             ex_style, class, name, style, x, y, width, height, parent, menu, instance, param,
         )
-    };
-    hook(hwnd);
-    hwnd
+    })
 }
 
 /// See [`CreateWindowExW`].
@@ -99,14 +96,41 @@ pub extern "system" fn CreateWindowExA(
     instance: HINSTANCE,
     param: *const c_void,
 ) -> HWND {
-    let (x, y, width, height) = fit(parent, x, y, width, height);
     // SAFETY: the title's own arguments, forwarded (the size fitted).
-    let hwnd = unsafe {
+    made(parent, style, ex_style, (x, y, width, height), |style, ex_style, [x, y, width, height]| unsafe {
         wm::CreateWindowExA(
             ex_style, class, name, style, x, y, width, height, parent, menu, instance, param,
         )
+    })
+}
+
+/// A window of the title's as `make` makes it, which is given its two styles and its place (left, top, width, height): fitted to the
+/// screen, or over all of it (`borderless`), with our procedure in front of its own.
+fn made(
+    parent: HWND,
+    style: u32,
+    ex_style: u32,
+    at: (i32, i32, i32, i32),
+    make: impl FnOnce(u32, u32, [i32; 4]) -> HWND,
+) -> HWND {
+    let (x, y, width, height) = fit(parent, style, ex_style, at);
+    let at = [x, y, width, height];
+    let whole = if parent.is_null() { larp_gpu::made_to_cover(style, ex_style, at) } else { None };
+    let hwnd = match whole {
+        Some((style, ex_style, over)) => make(style, ex_style, over),
+        None => make(style, ex_style, at),
     };
+    if whole.is_some() && !hwnd.is_null() {
+        larp_gpu::was_made_to_cover(hwnd, style, ex_style, at);
+    }
     hook(hwnd);
+    if parent.is_null() && !hwnd.is_null() {
+        /// `RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW`.
+        const ERASED_NOW: u32 = 0x1 | 0x4 | 0x200;
+        // (One that is shown from its creation on has the white of its class until the first picture: our procedure was not there yet.)
+        // SAFETY: a window this thread just created; nothing is done to one that is not shown.
+        unsafe { RedrawWindow(hwnd, std::ptr::null(), std::ptr::null_mut(), ERASED_NOW) };
+    }
     hwnd
 }
 
@@ -114,6 +138,8 @@ pub extern "system" fn CreateWindowExA(
 unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(context: isize) -> i32;
     fn GetDpiForSystem() -> u32;
+    fn AdjustWindowRectExForDpi(rect: *mut RECT, style: u32, menu: i32, ex_style: u32, dpi: u32) -> i32;
+    fn RedrawWindow(hwnd: HWND, update: *const RECT, region: *mut c_void, flags: u32) -> i32;
 }
 
 /// geneva (24 Dec 2026): says to the system that this program knows the screen's scale, before a window is made. Unsaid, the
@@ -132,9 +158,12 @@ pub fn know_the_screen_s_scale() {
 /// A console title sizes its window to its render target (
 /// the title: 3840x2160 on a Series X), which can exceed the host's screen.
 /// A top-level window larger than the work area is shrunk to fit, keeping
-/// its proportions, and centred; what it shows is scaled to it (the swap
-/// chain stretches).
-fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32, i32) {
+/// its proportions, and centred; what it shows is scaled to it.
+///
+/// geneva (2 Jan 2027): the size asked for is that of the picture, so the
+/// window's inside gets it and its frame comes on top. With the frame taken
+/// out of it, as the system does, the picture was 4 % too wide.
+fn fit(parent: HWND, style: u32, ex_style: u32, (x, y, width, height): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
     let mut area = RECT::default();
     // SAFETY: `area` receives the primary monitor's work area.
     let known =
@@ -143,26 +172,31 @@ fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32,
         return (x, y, width, height);
     }
     // SAFETY: a plain query (96: no scale, or a program that did not say it knows one).
-    let placed = place(&area, unsafe { GetDpiForSystem() }, (x, y, width, height));
+    let dpi = unsafe { GetDpiForSystem() };
+    let mut edges = RECT::default();
+    // SAFETY: a calculation in `edges`: what the frame of such a window adds on each side.
+    let framed = unsafe { AdjustWindowRectExForDpi(&mut edges, style, 0, ex_style, dpi) } != 0;
+    let frame = if framed { (edges.right - edges.left, edges.bottom - edges.top) } else { (0, 0) };
+    let placed = place(&area, dpi, frame, (x, y, width, height));
     if placed != (x, y, width, height) {
         tracing::info!(width, height, screen = ?(area.right - area.left, area.bottom - area.top), to = ?placed, "title window: fitted to the screen");
     }
     placed
 }
 
-/// Where the window the title asks for goes in the work area `area` of a screen of `dpi`. The title's sizes are those of
-/// a screen of 96, as the system took them while this program had not said that it knows the scale.
-fn place(area: &RECT, dpi: u32, (x, y, width, height): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+/// Where the window the title asks for goes in the work area `area` of a screen of `dpi`, all of it with its `frame`, which adds so much
+/// to its width and height. The title's sizes are those of a screen of 96, as the system took them while this program had not said that
+/// it knows the scale.
+fn place(area: &RECT, dpi: u32, frame: (i32, i32), (x, y, width, height): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
     let scale = f64::from(dpi.max(96)) / 96.0;
     if width <= 0 || height <= 0 {
         return (x, y, width, height);
     }
-    let small = |n: i32| (f64::from(n) / scale) as i32;
     let large = |n: i32| (f64::from(n) * scale).round() as i32;
-    let own = RECT { left: small(area.left), top: small(area.top), right: small(area.right), bottom: small(area.bottom) };
-    let fitted = fit_into(&own, width, height);
-    let (w, h) = (large(fitted.0), large(fitted.1));
-    if fitted == (width, height) {
+    let wanted = (large(width), large(height));
+    let inside = fit_into((area.right - area.left - frame.0, area.bottom - area.top - frame.1), wanted);
+    let (w, h) = (inside.0 + frame.0, inside.1 + frame.1);
+    if inside == wanted {
         let at = |n: i32| if n == wm::CW_USEDEFAULT { n } else { large(n) };
         return (at(x), at(y), w, h);
     }
@@ -171,21 +205,14 @@ fn place(area: &RECT, dpi: u32, (x, y, width, height): (i32, i32, i32, i32)) -> 
     (left, top, w, h)
 }
 
-/// `width` x `height` scaled down to fit `area`, or unchanged if it fits
-/// (or is `CW_USEDEFAULT`).
-fn fit_into(area: &RECT, width: i32, height: i32) -> (i32, i32) {
-    let (aw, ah) = (area.right - area.left, area.bottom - area.top);
-    if width <= 0 || height <= 0 || aw <= 0 || ah <= 0 || (width <= aw && height <= ah) {
+/// `width` x `height` scaled down to fit `room`, or unchanged if it fits.
+fn fit_into(room: (i32, i32), (width, height): (i32, i32)) -> (i32, i32) {
+    if room.0 <= 0 || room.1 <= 0 || (width <= room.0 && height <= room.1) {
         return (width, height);
     }
-    let scale = f64::min(
-        f64::from(aw) / f64::from(width),
-        f64::from(ah) / f64::from(height),
-    );
-    (
-        (f64::from(width) * scale) as i32,
-        (f64::from(height) * scale) as i32,
-    )
+    let part = |room: i32, of: i32, to: i32| (i64::from(room) * i64::from(of) / i64::from(to)) as i32;
+    let rows = part(room.0, height, width);
+    if rows <= room.1 { (room.0, rows) } else { (part(room.1, width, height), room.1) }
 }
 
 /// Puts our procedure in front of the title's.
@@ -460,16 +487,33 @@ mod tests {
     #[test]
     fn the_window_is_as_large_on_the_screen_with_the_scale_as_without() {
         let screen = |right, bottom| RECT { left: 0, top: 0, right, bottom };
+        let none = (0, 0);
         // No scale: shrunk to the screen and centred, or as asked.
-        assert_eq!(place(&screen(1920, 1040), 96, (0, 0, 3840, 2160)), (36, 0, 1848, 1040));
-        assert_eq!(place(&screen(1920, 1040), 96, (40, 30, 1280, 720)), (40, 30, 1280, 720));
-        // 3000x1876 at 225%, which the system said was 1333x785 above the task bar: 1333x749 there, 3000x1685 here.
-        assert_eq!(place(&screen(3000, 1768), 216, (0, 0, 3840, 2160)), (0, 41, 2999, 1685));
+        assert_eq!(place(&screen(1920, 1040), 96, none, (0, 0, 3840, 2160)), (36, 0, 1848, 1040));
+        assert_eq!(place(&screen(1920, 1040), 96, none, (40, 30, 1280, 720)), (40, 30, 1280, 720));
+        // 3000x1876 at 225% above the task bar.
+        assert_eq!(place(&screen(3000, 1768), 216, none, (0, 0, 3840, 2160)), (0, 40, 3000, 1687));
         // One that fits is stretched as the system stretched it, and stays where it was asked for.
-        assert_eq!(place(&screen(3840, 2080), 144, (100, 50, 1280, 720)), (150, 75, 1920, 1080));
-        let anywhere = place(&screen(3840, 2080), 144, (wm::CW_USEDEFAULT, wm::CW_USEDEFAULT, 1280, 720));
+        assert_eq!(place(&screen(3840, 2080), 144, none, (100, 50, 1280, 720)), (150, 75, 1920, 1080));
+        let anywhere = place(&screen(3840, 2080), 144, none, (wm::CW_USEDEFAULT, wm::CW_USEDEFAULT, 1280, 720));
         assert_eq!(anywhere, (wm::CW_USEDEFAULT, wm::CW_USEDEFAULT, 1920, 1080));
-        assert_eq!(place(&screen(3000, 1768), 216, (0, 0, wm::CW_USEDEFAULT, 0)), (0, 0, wm::CW_USEDEFAULT, 0));
+        assert_eq!(place(&screen(3000, 1768), 216, none, (0, 0, wm::CW_USEDEFAULT, 0)), (0, 0, wm::CW_USEDEFAULT, 0));
+    }
+
+    #[test]
+    fn what_is_inside_the_frame_has_the_shape_of_the_picture() {
+        let screen = |right, bottom| RECT { left: 0, top: 0, right, bottom };
+        // (The frames are those of Windows 11 at these scales.)
+        for (w, h, dpi, frame) in [(3000, 1876, 216, (28, 79)), (1920, 1040, 96, (16, 39)), (2560, 1380, 120, (18, 47)), (1280, 760, 96, (16, 39))] {
+            let (x, y, width, height) = place(&screen(w, h), dpi, frame, (0, 0, 1920, 1080));
+            assert!(x >= 0 && y >= 0 && x + width <= w && y + height <= h, "{w}x{h}: {x} {y} {width}x{height}");
+            let (inside_w, inside_h) = (width - frame.0, height - frame.1);
+            // To a row or two it is 16:9, and the window fills the screen one way.
+            assert!((inside_w * 9 - inside_h * 16).abs() <= 16, "{w}x{h}: {inside_w}x{inside_h}");
+            assert!(w - width <= 1 || h - height <= 1, "{w}x{h}: {width}x{height}");
+        }
+        // One that fits has the size asked for inside its frame.
+        assert_eq!(place(&screen(3840, 2080), 96, (16, 39), (0, 0, 1920, 1080)), (0, 0, 1936, 1119));
     }
 
     /// By hand (it opens a window for a moment): the size on the screen of the title's window, in the screen's own pixels, by a
@@ -485,7 +529,7 @@ mod tests {
             super::know_the_screen_s_scale();
         }
         for (w, h) in [(3840, 2160), (1920, 1080), (1280, 720)] {
-            let (x, y, w, h) = super::fit(std::ptr::null_mut(), 0, 0, w, h);
+            let (x, y, w, h) = super::fit(std::ptr::null_mut(), wm::WS_OVERLAPPEDWINDOW, 0, (0, 0, w, h));
             // SAFETY: a plain window of a class of the system's, asked for its place and closed.
             unsafe {
                 let name = super::w!("larp window test");

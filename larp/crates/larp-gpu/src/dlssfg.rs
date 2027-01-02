@@ -353,6 +353,26 @@ pub(crate) fn camera() -> Option<Camera> {
     CAMERA_SOURCE.get().and_then(|read| read())
 }
 
+/// geneva (2 Jan 2027): the title's camera of an upscaler dispatch as matrices, for [`crate::uncover`].
+#[derive(Clone, Copy)]
+pub(crate) struct Seen(View);
+
+impl Seen {
+    /// The camera now, if it is the one of a dispatch with these planes, field of view (radians) and way of depth.
+    pub(crate) fn now(planes: [f32; 2], fov: f32, depth_inverted: bool) -> Option<Seen> {
+        Seen::of(&camera()?, planes, fov, depth_inverted)
+    }
+
+    pub(crate) fn of(camera: &Camera, planes: [f32; 2], fov: f32, depth_inverted: bool) -> Option<Seen> {
+        View::with(camera, planes, fov, depth_inverted).map(Seen)
+    }
+
+    /// From this camera's clip space to that of `before`, a point as a row: where what stands still was, and how near.
+    pub(crate) fn onto(&self, before: &Seen) -> [[f32; 4]; 4] {
+        single(&self.0.clip_to_clip_of(&before.0))
+    }
+}
+
 /// geneva (12 Dec 2026): `fg_min_fps=<n>` (10 to 60; off when not set): no frame is generated
 /// while the title makes fewer than this many of its own a second. At about 14 a second
 /// too much moves between two of them: the generated ones had a second, ghostly boat, edges in
@@ -921,6 +941,10 @@ impl View {
     /// one and at right angles, and its projection the one the dispatch
     /// names.
     fn of(camera: &Camera, inputs: &Inputs) -> Option<View> {
+        View::with(camera, inputs.planes, inputs.fov, inputs.depth_inverted)
+    }
+
+    fn with(camera: &Camera, planes: [f32; 2], dispatched: f32, depth_inverted: bool) -> Option<View> {
         let m = camera.matrix;
         let axis = |i: usize| [f64::from(m[i][0]), f64::from(m[i][1]), f64::from(m[i][2])];
         let (right, up, back, at) = (axis(0), axis(1), axis(2), axis(3));
@@ -943,9 +967,9 @@ impl View {
             return None;
         }
         // The dispatch's planes and field of view come from this record.
-        let (least, most) = (f64::from(inputs.planes[0].min(inputs.planes[1])), f64::from(inputs.planes[0].max(inputs.planes[1])));
+        let (least, most) = (f64::from(planes[0].min(planes[1])), f64::from(planes[0].max(planes[1])));
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-3 * a.abs().max(b.abs());
-        if !(close(near, least) && close(far, most) && close(fov, f64::from(inputs.fov))) {
+        if !(close(near, least) && close(far, most) && close(fov, f64::from(dispatched))) {
             return None;
         }
         let to_world = [
@@ -964,7 +988,7 @@ impl View {
         // The camera looks down its negative third axis; depth runs from 0
         // at the near plane to 1 at the far one, or the other way round.
         let (sx, sy) = (1.0 / ((fov / 2.0).tan() * aspect), 1.0 / (fov / 2.0).tan());
-        let (a, b) = if inputs.depth_inverted {
+        let (a, b) = if depth_inverted {
             (near / (far - near), near * far / (far - near))
         } else {
             (far / (near - far), near * far / (near - far))

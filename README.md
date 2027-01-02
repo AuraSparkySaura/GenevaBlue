@@ -12,7 +12,7 @@ The title's own processor code runs as it is. geneva stands in for the console's
 | Picture | 960x544 drawn, enlarged to the window by Intel XeSS. No ray tracing |
 | Speed with frame generation 2x, as it starts (2.3 hours in the world, 1.0.1) | in the middle 15 pictures drawn and 31 shown a second; slowest 1%: 12 drawn, 24 shown |
 | Speed without it (5 h 46 min, one build earlier) | in the middle 19 a second; slowest 1%: 14 |
-| This version | passed its tests, not played yet. 1.0.3 was played for 4 hours 7 minutes in one go here without a crash, drawn at 1280x720: in the middle 13 pictures drawn and 26 shown a second |
+| This version | passed its tests, not played yet. 1.0.4 was played for 1 hour 39 minutes and 1.0.3 for 4 hours 7 minutes here, each in one go and without a crash, drawn at 1280x720: in the middle 13 pictures drawn and 26 shown a second |
 | Other PCs | on one it stood still for good at the first scene of the world, with every version so far; the developer mode this one asks for and its safe mode are meant for that ([known faults](#known-faults)). Other cards: see [Another weak PC](#another-weak-pc) |
 | Aim, not reached | 30 drawn pictures a second with the look as it is, the slowest 1% at 20 or more |
 
@@ -32,7 +32,7 @@ To play: [what you need](#what-you-need), [get started](#get-started), [if somet
 1. Download `geneva-<version>-win64.zip` from [Releases](../../releases/latest) and unpack it into a plain folder such as `C:\geneva` (not OneDrive, not Program Files).
 2. Another card than the Arc 140T, or less than 32 GB of memory? Then change the lines named under [Another weak PC](#another-weak-pc) in `settings.ini` now, before the first start.
 3. Double click `play.cmd`. The first time it asks for `game_scarlett_master.exe`; after that it remembers. Then a window with the settings opens: Play starts the title.
-4. Wait. The first start makes the shaders for your card ([below](#the-first-start-and-the-shaders)). The window title says "Loading, not stuck".
+4. Wait. The first start makes the shaders for your card ([below](#the-first-start-and-the-shaders)). While it loads, the top of the picture counts the shaders, and the title bar of the window says "Loading, not stuck".
 5. Play a few minutes, close the title and start again. Judge the speed from the second start on.
 
 The program is not signed, so Windows may show a blue window before it runs it: choose More info, then Run anyway. The file `SHA256SUMS.txt` beside the zip lets you check the download, and you can [build it yourself](#build-it-yourself).
@@ -54,7 +54,7 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 | You want to begin from nothing | Delete the folder `cache`. Your saves are in the folder `data` |
 | You want it gone | Delete geneva's folder (your saves are in it, in `data`). Only Intel's driver keeps a cache file of its own, as for every program |
 
-A window with the settings most people change opens before every start: resolution, anti-aliasing, sharpness of the picture and of the textures, shadows, frame generation, frame rate limit, view distance, textures, borderless and a few more, each with what it costs. What you change is kept beside your saves and stays when geneva is updated. If you switched the window off, hold Shift while geneva starts, or run `play.cmd settings`.
+A window with the settings most people change opens before every start: resolution, anti-aliasing, sharpness of the picture and of the textures, shadows, frame generation, frame rate limit, view distance, textures, window or fullscreen and a few more, each with what it costs. What you change is kept beside your saves and stays when geneva is updated. If you switched the window off, hold Shift while geneva starts, or run `play.cmd settings`.
 
 Everything else is in `settings.ini`, each group with its reason. A key may stand there once: change its line, do not add a second one.
 
@@ -93,7 +93,7 @@ The title holds 25,889 shader programs for the console's graphics. None of them 
 | Changes to single programs (light in rooms, the phone's screen, thin wires, hair, rays) | the same, as rules of the translator |
 | What to make ahead | lists from many hours of play, so that you do not have to find out by stutter |
 
-The first start compiles some 10,200 pipelines, six at a time: about 9 minutes on this laptop until you stand in the world, and longer on a slower processor. Half of it happens at the title's first screen, half while the world loads, and the window's title counts along: it is not stuck. If it closes on the way, start it again: it goes on where it was.
+The first start compiles some 10,200 pipelines, six at a time: about 9 minutes on this laptop until you stand in the world, and longer on a slower processor. Half of it happens at the title's first screen, half while the world loads, and the top of the picture counts along, in a window its title bar too: it is not stuck. If it closes on the way, start it again: it goes on where it was.
 
 Before the second start opens the title it makes the quicker forms of the models' pipelines, some 10,500 more, which takes about 2 minutes here. Later starts look over what is saved in 11 seconds and go on. (Timed on 31 December: the first start in the title from an empty cache, the second one without it.) A new graphics driver throws all of it away, so its first start is long again.
 
@@ -142,6 +142,10 @@ Least memory free in that run: 5.0 GB; with frame generation 5.2 GB.
 | What shines mirrors the last picture's light, not the open sky (`gleam`) | Every ray that leaves the screen brought back the sky: the back of a car shone blue over a dark road | 0.5 ms in a test on its own; not measured in play yet |
 | Frame generation by Intel's XeSS (`frame_generation = 2x`) | The rest of the way to a smooth picture | 21.5 drawn became 17.6 drawn and 35 shown. It costs 10.3 ms and 0.6 GB, and the answer to your hands is that of the drawn pictures. F4 |
 | Intel's frame generation sets itself up beside the title | At its first start it makes programs of its own. That was inside the title's first picture: 18 seconds here, more than 30 on another PC, and after 30 the title takes itself for hung and ends. It made more of them at the first scene of the world, where the picture stood for 9.5 seconds here and for 36 on battery: those are made in the set up now too | a first start that gets through, and the title loads meanwhile |
+| Places that were hidden a picture ago are named to the upscaler (`larp-gpu/src/uncover.rs`) | It takes the past of each place from the picture before, and there the past is that of whatever stood in front: a faint red copy of the tail lights lay on the road behind the driven car. The depth of the last picture and the way the camera went now find those places | in recorded pictures at 98 km/h, 82% of the road just behind the car is named in place of 36%, and the red copy is gone. 0.5 ms at 960x544, 0.1 of them new |
+| Intel's upscaler and Intel's frame generation take turns where they make their shaders | Both at once end the program inside Intel's driver. Since 1.0.1 they met for a moment at every start, and one start here ended so | a test that brings them together on purpose ended in 5 of 5 starts as on a new PC and in 2 of 12 later ones; with turns in none of 121 set-ups |
+| Fullscreen is a window without a frame over the whole screen (`borderless = 1`), and the picture keeps its shape | Real exclusive fullscreen switches Intel's frame generation off. Windows hands such a window to the screen directly all the same, and nothing behind it is drawn. Where the screen is not 16:9 there are black bars, which cost nothing | as quick as in the window (0.4 ms less in a test program) |
+| The screen enlarges the finished picture itself (`present_lines = 1080`, "Fullscreen, faster") | A picture as large as this screen has 2.4 times the pixels of 1080p, and every made-up one has them again | 3.6 ms less a picture and 0.3 GB less memory (test program). Letters get a little softer |
 | The crash recorder notes only our own labels (`dred_labels_only`) | Microsoft's recorder at full detail is part of every picture | 82.6 to 70.6 (two runs compared) |
 
 
@@ -258,6 +262,7 @@ geneva's own:
 
 | Key | |
 |---|---|
+| Alt + Enter | a window or the whole screen |
 | F2, F3 | less, more light in rooms |
 | F4 | frame generation: 2x, 3x, 4x, off |
 | F5 | the darkened rim of the picture |

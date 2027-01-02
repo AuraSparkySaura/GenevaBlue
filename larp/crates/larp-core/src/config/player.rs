@@ -44,9 +44,21 @@ pub static GROUPS: [Group; 4] = [
         rows: &[
             Row {
                 key: "window",
-                label: "Window",
-                about: "Alt+Enter switches between the two while you play.",
-                choices: &[c("Window", &[("borderless", "")], ""), c("Borderless", &[("borderless", "1")], "Covers the whole screen.")],
+                label: "Screen",
+                about: "Alt+Enter switches between a window and the whole screen while you play.",
+                choices: &[
+                    c("Window", &[("borderless", ""), ("present_lines", "")], ""),
+                    c(
+                        "Fullscreen",
+                        &[("borderless", "1"), ("present_lines", "")],
+                        "Nothing behind it is drawn. Black bars where your screen has another shape than the game.",
+                    ),
+                    c(
+                        "Fullscreen, faster",
+                        &[("borderless", "1"), ("present_lines", "1080")],
+                        "On an Arc 140T 3.6 ms a picture quicker and 0.3 GB less memory. Letters get a little softer.",
+                    ),
+                ],
             },
             Row {
                 key: "resolution",
@@ -378,6 +390,8 @@ impl Choices {
                 self.ask = value != "no";
                 continue;
             }
+            // (Its name up to 1.0.4.)
+            let value = if key == "window" && value.eq_ignore_ascii_case("Borderless") { "Fullscreen" } else { value };
             let known = number(key).and_then(|n| Some((n, row(n).choices.iter().position(|c| c.name.eq_ignore_ascii_case(value))?)));
             match known {
                 Some((n, choice)) => self.pick(n, choice),
@@ -578,7 +592,7 @@ mod tests {
         let of = |key: &str| number(key).unwrap();
         choices.pick(of("frame_generation"), 0);
         choices.step(of("resolution"), false);
-        choices.step(of("window"), false);
+        choices.step(of("window"), true);
         choices.ask = false;
         choices.write(&file).unwrap();
         let (again, unknown) = Choices::read(&package(), &file);
@@ -586,10 +600,10 @@ mod tests {
         let mut profile = package();
         again.apply(&mut profile).unwrap();
         assert_eq!((profile.frame_generator, profile.frame_generation), (None, None));
-        assert_eq!((profile.upscaler_scale, profile.borderless), (Some(0.4333), Some(true)));
+        assert_eq!((profile.upscaler_scale, profile.borderless, profile.present_lines), (Some(0.4333), Some(true), None));
         // Back to what the package says: nothing to keep.
         choices.step(of("resolution"), true);
-        assert_eq!(choices.says(), ["window = Borderless", "frame_generation = Off"]);
+        assert_eq!(choices.says(), ["window = Fullscreen", "frame_generation = Off"]);
         choices.set_back();
         choices.ask = true;
         choices.write(&file).unwrap();
@@ -604,6 +618,7 @@ mod tests {
         let unknown = choices.take("\u{feff}# geneva\nresolution = 1 x 1\nrays = on\nsharpness = off\nodd line\nwindow_before_every_start = no\n");
         assert_eq!(unknown.len(), 3, "{unknown:?}");
         assert_eq!((choices.says(), choices.ask), (vec!["sharpness = Off".to_owned()], false));
+        assert!(choices.take("window = Borderless\n").is_empty() && choices.is_at("window", "Fullscreen"));
         let mut profile = package();
         profile.put("last_sharp", "0.7").unwrap();
         profile.put("picture.motion_blur", "off").unwrap();

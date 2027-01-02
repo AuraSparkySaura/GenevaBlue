@@ -20,6 +20,7 @@ pub const HUDLESS_COLOR: u32 = 0;
 pub const DEPTH: u32 = 1;
 pub const MOTION_VECTOR: u32 = 2;
 pub const UI: u32 = 3;
+pub const BACK_BUFFER: u32 = 4;
 
 /// `XEFG_SWAPCHAIN_RV_ONLY_NOW`: a copy of it is recorded into the list it is named on.
 pub const ONLY_NOW: u32 = 1;

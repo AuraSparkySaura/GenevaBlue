@@ -160,6 +160,7 @@ mod slices;
 #[cfg(test)]
 mod slices_card;
 mod stall;
+mod taketurns;
 mod turns;
 pub mod streamed;
 pub mod tablefill;
@@ -174,7 +175,8 @@ mod uncover;
 pub mod xefg;
 pub mod xess;
 
-pub use host::{alt_enter, black_until_shown, on_every_report, on_failure, on_frame_thread, on_report};
+pub use host::{alt_enter, black_until_shown, made_to_cover, on_every_report, on_failure, on_frame_thread, on_report, was_made_to_cover};
+pub use planes::picture_in_the_window;
 pub use prio::{audio_low, helper_low, storage_low, title_thread_made};
 pub use hostmem::title_wc_heap;
 pub use draw::fade_ask;

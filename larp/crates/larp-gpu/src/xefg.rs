@@ -12,6 +12,9 @@
 //!
 //! A present without such a frame (menus, loading) names nothing, and nothing is made up for it.
 //!
+//! geneva (2 Jan 2027): in a window of another shape the picture has black beside it (`crate::planes::place`). The library is told where
+//! in the window's picture the title's stands ("Letterboxing" in its guide): it makes up that part alone and takes the black over as it is.
+//!
 //! Intel's low latency library has to be there too, or the other one does not start. Its sleep ahead of a game tick is not
 //! asked for: the layer holds the ticks by itself (`input_late`, `steady_beat`), and in the lab neither the sleep nor its
 //! markers changed the pictures or their number (`fglab`, driver 9261).
@@ -82,6 +85,8 @@ struct Made {
     named: bool,
     /// It was given to the library, whatever that said of it.
     tried: bool,
+    /// A picture of this run had black beside it: where the title's stands is said with each from then on.
+    barred: bool,
     /// The interface by itself, its size and format; at rest a pixel shader's.
     interface: Option<(ID3D12Resource, [u32; 2], i32)>,
     failed: u32,
@@ -438,7 +443,10 @@ impl Work {
         note_for_the_next_start(Some("Intel's frame generation is being set up. This file goes away when that is done."));
         // (Of whole pieces of the PC's memory, `crate::cushion`.)
         crate::cushion::give((40 << 20) + u64::from(self.desc.Width) * u64::from(self.desc.Height) * 88);
+        // (The upscaler waits with its programs meanwhile: starts ended in the driver where the two met.)
+        let turn = crate::taketurns::turn(Duration::from_secs(60));
         let done = make(&self);
+        drop(turn);
         note_for_the_next_start(None);
         let ms = self.began.elapsed().as_millis() as u64;
         let mut setup = setup();
@@ -448,7 +456,9 @@ impl Work {
             return;
         }
         tracing::info!(ms, sound = done.is_ok(), "XeSS frame generation: it has set itself up, too late for this run; the next start has it sooner");
+        drop(setup);
         if let Ok((made, chain, _)) = done {
+            let _turn = crate::taketurns::turn(Duration::from_secs(60));
             drop(chain);
             // SAFETY: a context of ours that nothing uses any more.
             unsafe { (made.api.destroy)(made.context) };
@@ -513,6 +523,7 @@ fn make(work: &Work) -> Done {
                 first: true,
                 named: false,
                 tried: false,
+                barred: false,
                 interface: None,
                 failed: 0,
                 tally: Tally::new(),
@@ -674,13 +685,19 @@ pub(crate) fn begin() -> Option<Split> {
     let made = held.as_mut()?;
     // (Taken whether it is used or not: none is to be named with a later picture.)
     let frame = crate::dlssfg::for_intel().filter(fits);
-    made.tell(if frame.is_some() { each().min(made.most) } else { 0 });
+    made.tell(if frame.is_some() { each().min(made.most) } else { 0 }, None);
     frame.filter(|_| made.on).map(Split)
 }
 
 impl Made {
-    /// `each` pictures are made up to every frame from the next present on.
-    fn tell(&mut self, each: u32) {
+    /// `each` pictures are made up to every frame from the next present on. `turn`: the caller's. Without one it takes its own, and where
+    /// the upscaler is at its programs it stays as it is, and the next present asks again.
+    fn tell(&mut self, each: u32, turn: Option<&crate::taketurns::Turn>) {
+        let other = (each != 0 && each != self.count) || (each != 0) != self.on;
+        let own = if other && turn.is_none() { crate::taketurns::turn(Duration::from_secs(1)) } else { None };
+        if other && turn.or(own.as_ref()).is_none() {
+            return;
+        }
         NOW.store(each, Relaxed);
         // SAFETY: the library's context, on the thread that presents.
         unsafe {
@@ -712,13 +729,13 @@ impl Made {
         }
     }
 
-    /// Names `texture`, `size` of it, on `list` for the next present; it stands ready to be copied.
-    fn name(&self, list: &ID3D12GraphicsCommandList, kind: u32, texture: &ID3D12Resource, size: [u32; 2]) -> Result<(), i32> {
+    /// Names of `texture` what lies at `[x, y, width, height]`, on `list`, for the next present; it stands ready to be copied.
+    fn name(&self, list: &ID3D12GraphicsCommandList, kind: u32, texture: &ID3D12Resource, [x, y, w, h]: [u32; 4]) -> Result<(), i32> {
         let tagged = api::Tagged {
             kind,
             validity: api::ONLY_NOW,
-            base: [0; 2],
-            size,
+            base: [x, y],
+            size: [w, h],
             resource: texture.as_raw(),
             state: D3D12_RESOURCE_STATE_COPY_SOURCE.0,
         };
@@ -763,7 +780,7 @@ impl Made {
 }
 
 impl Split {
-    /// Into `copy`'s list, with the title's first plane finished in `back`, a render target of `size`, and nothing over it:
+    /// Into `copy`'s list, with the title's first plane finished in `back`, a render target of `size`, at `place`, and nothing over it:
     /// names the picture, the frame's inputs and the interface, which `draw` lays over the render target it is given, and
     /// lays the interface over `back`, a render target after as before. The layer's panel is part of the interface: the
     /// buffers it is copied from, for the caller to keep until the list has run.
@@ -773,6 +790,7 @@ impl Split {
         copy: &HostList,
         back: &ID3D12Resource,
         size: [u32; 2],
+        place: [u32; 4],
         format: DXGI_FORMAT,
         draw: impl Fn(&ID3D12Resource),
     ) -> Option<Vec<ID3D12Resource>> {
@@ -783,6 +801,9 @@ impl Split {
             return None;
         };
         let (list, frame) = (copy.list(), self.0);
+        made.barred |= [place[2], place[3]] != size;
+        PIXELS.store(place[2] * place[3], Relaxed);
+        let all = |[w, h]: [u32; 2]| [0, 0, w, h];
         let (source, target) = (D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
         let (given, shaded) = (D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         let inputs = crate::dlssfg::FOR_INTEL_REST;
@@ -797,9 +818,11 @@ impl Split {
                 transition(&interface, shaded, target),
             ]);
             let told = made
-                .name(list, api::DEPTH, depth, frame.render)
-                .and_then(|()| made.name(list, api::MOTION_VECTOR, vectors, frame.vectors_size))
-                .and_then(|()| made.name(list, api::HUDLESS_COLOR, back, size));
+                .name(list, api::DEPTH, depth, all(frame.render))
+                .and_then(|()| made.name(list, api::MOTION_VECTOR, vectors, all(frame.vectors_size)))
+                .and_then(|()| made.name(list, api::HUDLESS_COLOR, back, place))
+                // (Of this one it takes the place alone.)
+                .and_then(|()| if made.barred { made.name(list, api::BACK_BUFFER, back, place) } else { Ok(()) });
             list.ResourceBarrier(&[
                 transition(depth, source, inputs),
                 transition(vectors, source, inputs),
@@ -821,7 +844,7 @@ impl Split {
                 None
             }
         };
-        told = told.and_then(|()| made.name(list, api::UI, &interface, size));
+        told = told.and_then(|()| made.name(list, api::UI, &interface, place));
         // SAFETY: as above.
         unsafe { list.ResourceBarrier(&[transition(&interface, source, shaded)]) };
         crate::planes::record(host, list, back, size, format, &interface, format, crate::planes::How::Over);
@@ -853,6 +876,7 @@ impl Split {
                 depth = ?of(depth),
                 motion = ?of(vectors),
                 picture = ?of(back),
+                ?place,
                 render = ?frame.render,
                 scale = ?frame.vectors_scale,
                 jitter = ?frame.jitter,
@@ -910,15 +934,15 @@ pub(crate) fn after_present(took: Duration) {
         let why = format!("nothing was made up for {TOO_MANY} frames in a row ({})", api::says(status.result));
         tracing::error!("XeSS frame generation is off for the rest of the run: {why}");
         let _ = WHY_NOT.set(why);
-        made.tell(0);
+        made.tell(0, None);
     }
 }
 
-/// The swap chain's buffers are about to be made again.
-pub(crate) fn before_resize(width: u32, height: u32) {
+/// The swap chain's buffers are about to be made again, in `turn`.
+pub(crate) fn before_resize(width: u32, height: u32, turn: &crate::taketurns::Turn) {
     PIXELS.store(width * height, Relaxed);
     if let Some(made) = held().as_mut() {
-        made.tell(0);
+        made.tell(0, Some(turn));
         if let Some((old, ..)) = made.interface.take() {
             crate::host::retire(old);
         }

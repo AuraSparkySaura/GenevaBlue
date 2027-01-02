@@ -71,8 +71,9 @@ fn pictures_bytes(width: u32, height: u32) -> u64 {
 }
 
 /// `present_size = window`: the size of the window the pictures are shown in, once it has stood still for ten of them (the
-/// first at once). None where that is not asked for, or cannot be had, or is no size to make pictures of.
-fn window_size() -> Option<(u32, u32)> {
+/// first at once), or a smaller one of its shape ([`no_larger`]). None where that is not asked for, or cannot be had, or is no size to
+/// make pictures of. The title's own picture is of `own`.
+fn window_size(own: (u32, u32)) -> Option<(u32, u32)> {
     static ASKED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
         let on = larp_core::config::active().present_size.as_deref().is_some_and(|v| v.trim() == "window");
         if on {
@@ -86,7 +87,25 @@ fn window_size() -> Option<(u32, u32)> {
     }
     static STILL: Mutex<Still> = Mutex::new(Still { taken: None, seen: (0, 0), times: 0 });
     let now = client_size()?;
-    STILL.lock().unwrap_or_else(|e| e.into_inner()).next(now)
+    let window = STILL.lock().unwrap_or_else(|e| e.into_inner()).next(now)?;
+    Some(no_larger(window, own, larp_core::config::active().present_lines))
+}
+
+/// geneva (2 Jan 2027): the picture for a window of `window`, in its shape: as large, but of no more pixels than 3840x2400 has, and with
+/// `present_lines = <n>` no more than `most` rows of the title's picture (of the shape of `own`) in it. The system enlarges it to the
+/// window: where that covers the screen, the screen's own scaler does it, and the card draws and makes up so many pixels less.
+fn no_larger(window: (u32, u32), own: (u32, u32), most: Option<u32>) -> (u32, u32) {
+    let place = |(w, h): (u32, u32)| crate::planes::place([w, h], [own.0, own.1]);
+    let (wide, high, rows) = (f64::from(window.0), f64::from(window.1), f64::from(place(window)[3]));
+    let kept = most.map_or(1.0, |most| f64::from(most) / rows).min((3840.0 * 2400.0 / (wide * high)).sqrt());
+    if kept >= 1.0 {
+        return window;
+    }
+    let even = |n: f64| (n * kept / 2.0).round() as u32 * 2;
+    let size = (even(wide), even(high));
+    // (Of the picture's shape but for a row or two: then of exactly that shape, or one of the title's own size would be stretched by these
+    // and not finished texel for texel.)
+    if place(size) == [0, 0, size.0, size.1] { (even(rows * f64::from(own.0) / f64::from(own.1)), even(rows)) } else { size }
 }
 
 /// A window's size as it is taken for its pictures.
@@ -101,11 +120,38 @@ impl Still {
     fn next(&mut self, now: (u32, u32)) -> Option<(u32, u32)> {
         self.times = if now == self.seen { self.times.saturating_add(1) } else { 1 };
         self.seen = now;
-        let sound = (640..=3840).contains(&now.0) && (360..=2400).contains(&now.1);
+        let sound = now.0 >= 640 && now.1 >= 360;
         if sound && (self.taken.is_none() || self.times >= 10) {
             self.taken = Some(now);
         }
         self.taken
+    }
+}
+
+#[test]
+fn a_smaller_picture_has_the_window_s_shape() {
+    let own = (1920, 1080);
+    // A screen of 16:10, where the title's picture then is as large as the title makes it; and its shape again on the same screen.
+    assert_eq!(no_larger((3000, 1876), own, Some(1080)), (1920, 1200));
+    assert_eq!(crate::planes::place([1920, 1200], [1920, 1080]), [0, 60, 1920, 1080]);
+    assert_eq!(no_larger((3840, 2160), own, Some(1440)), (2560, 1440));
+    // A framed window a row or two off that shape: the title's own size to the texel.
+    for window in [(2972, 1671), (2542, 1429), (2974, 1672), (2560, 1441), (2560, 1444), (2560, 1446), (3000, 1684), (3000, 1695)] {
+        assert_eq!(no_larger(window, own, Some(1080)), (1920, 1080), "{window:?}");
+    }
+    // None is made larger, and without the line all are as the window.
+    for (window, most) in [((1920, 1200), Some(1080)), ((1280, 720), Some(1080)), ((3000, 1876), None), ((3840, 2400), None), ((2542, 1429), None)] {
+        assert_eq!(no_larger(window, own, most), window);
+    }
+    // A screen of more pixels than 3840x2400 has its shape, too, and one that is only wide or upright all of its own.
+    for (window, kept, at) in [
+        ((5120, 2880), (4048, 2276), [0, 0, 4048, 2276]),
+        ((3840, 2560), (3718, 2478), [0, 193, 3718, 2091]),
+        ((5120, 1440), (5120, 1440), [1280, 0, 2560, 1440]),
+        ((5760, 1080), (5760, 1080), [1920, 0, 1920, 1080]),
+    ] {
+        assert_eq!(no_larger(window, own, None), kept);
+        assert_eq!(crate::planes::place([kept.0, kept.1], [1920, 1080]), at);
     }
 }
 
@@ -192,15 +238,19 @@ impl Host {
         });
         // geneva (26 Dec 2026): or at the window's own size (`present_size = window`), enlarged by the layer and not by the
         // system ([`crate::planes`]).
-        let (width, height) = match window_size() {
+        let (width, height) = match window_size(own) {
             Some(window) => window,
             None if *FIRST => own,
             None => over.iter().fold(own, |(w, h), plane| (w.max(plane.2), h.max(plane.3))),
         };
+        // geneva (2 Jan 2027): in the middle and in its own shape, where the window has another.
+        let place = crate::planes::place([width, height], [own.0, own.1]);
+        crate::planes::stands([width, height], place);
+        let barred = [place[2], place[3]] != [width, height];
         // The first plane is copied where it has the picture's size, and
         // drawn stretched where it has not.
-        let whole = own == (width, height);
-        let larger = own.0 < width && own.1 < height;
+        let whole = own == (place[2], place[3]);
+        let larger = own.0 < place[2] && own.1 < place[3];
         if !over.is_empty() {
             static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if !ONCE.swap(true, Ordering::Relaxed) {
@@ -243,8 +293,10 @@ impl Host {
                 crate::pacer::drain();
             }
             crate::dlssfg::before_resize();
-            if p.intel {
-                crate::xefg::before_resize(width, height);
+            // geneva (2 Jan 2027): Intel's in its turn ([`crate::taketurns`]); where the upscaler is at its programs, at a later picture.
+            let turn = if p.intel { Some(crate::taketurns::turn(std::time::Duration::from_secs(1))?) } else { None };
+            if let Some(turn) = &turn {
+                crate::xefg::before_resize(width, height, turn);
             }
             // geneva (28 Dec 2026): of whole pieces of the PC's memory (`crate::cushion`).
             crate::cushion::give(pictures_bytes(width, height));
@@ -253,6 +305,7 @@ impl Host {
                 p.swap_chain
                     .ResizeBuffers(BUFFERS, width, height, format, swap_chain_flags())
             };
+            drop(turn);
             match resized {
                 Ok(()) => {
                     (p.width, p.height, p.format) = (width, height, format);
@@ -326,7 +379,7 @@ impl Host {
             crate::cardzones::layer(list, false, "layer: the present's copy");
             // `last_smooth`: the first plane is drawn with its edges smoothed, not copied.
             let smooth = (whole || larger) && crate::planes::smooths(self, format);
-            let copied = whole && !smooth;
+            let copied = whole && !smooth && !barred;
             let reads = if copied { crate::barriers::ACCESS_COPY_SOURCE } else { crate::barriers::ACCESS_SHADER_RESOURCE };
             let (mut read, mut unread) = crate::barriers::bracket(shown, reads);
             for plane in &over {
@@ -369,7 +422,7 @@ impl Host {
                     }
                 };
                 match split {
-                    Some(split) => panel = split.record(self, copy, &back, [width, height], format, planes),
+                    Some(split) => panel = split.record(self, copy, &back, [width, height], place, format, planes),
                     None => planes(&back),
                 }
             }

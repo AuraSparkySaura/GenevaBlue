@@ -337,10 +337,11 @@ fn add_drag((dx, dy): (i32, i32), prev: [f32; 2], cur: [f32; 2]) {
     }
 }
 
-/// A pixel of the client area (`size` wide and high) as 0..1 each way. The picture is stretched over the
-/// whole client area, so this is the picture's place too.
-fn norm_at(x: i32, y: i32, size: (i32, i32)) -> [f32; 2] {
-    [(x as f32 / size.0 as f32).clamp(0.0, 1.0), (y as f32 / size.1 as f32).clamp(0.0, 1.0)]
+/// A pixel of the client area (`size` wide and high) as 0..1 each way of the picture, which stands in the area at `place` (left, top,
+/// right, bottom, as parts of it: where the window has another shape there is black beside it). What is beside it counts as its edge.
+fn norm_at(x: i32, y: i32, size: (i32, i32), [left, top, right, bottom]: [f32; 4]) -> [f32; 2] {
+    let at = |p: i32, of: i32, from: f32, to: f32| ((p as f32 / of as f32 - from) / (to - from)).clamp(0.0, 1.0);
+    [at(x, size.0, left, right), at(y, size.1, top, bottom)]
 }
 
 /// A pixel of the window as one of a screen without a scale (`dpi`: the window's own, 96 where it has none): a drag begins and pans
@@ -383,7 +384,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
     }
     let Some(size) = client(hwnd) else { return };
     let at = ((lparam & 0xffff) as u16 as i16 as i32, ((lparam >> 16) & 0xffff) as u16 as i16 as i32);
-    let norm = norm_at(at.0, at.1, size);
+    let norm = norm_at(at.0, at.1, size, larp_gpu::picture_in_the_window());
     if cursor_norm() != norm {
         CURSOR_X.store(norm[0].to_bits(), Ordering::Relaxed);
         CURSOR_Y.store(norm[1].to_bits(), Ordering::Relaxed);
@@ -496,10 +497,17 @@ mod tests {
     }
 
     #[test]
-    fn a_pixel_is_a_part_of_the_client_area() {
-        assert_eq!(norm_at(0, 0, (1920, 1080)), [0.0, 0.0]);
-        assert_eq!(norm_at(960, 270, (1920, 1080)), [0.5, 0.25]);
-        assert_eq!(norm_at(-5, 2000, (1920, 1080)), [0.0, 1.0]);
+    fn a_pixel_is_a_part_of_the_picture() {
+        let all = [0.0, 0.0, 1.0, 1.0];
+        assert_eq!(norm_at(0, 0, (1920, 1080), all), [0.0, 0.0]);
+        assert_eq!(norm_at(960, 270, (1920, 1080), all), [0.5, 0.25]);
+        assert_eq!(norm_at(-5, 2000, (1920, 1080), all), [0.0, 1.0]);
+        // A whole screen of 16:10 has 60 black rows above the picture and 60 below.
+        let barred = [0.0, 0.05, 1.0, 0.95];
+        let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4;
+        for ((x, y), of) in [((960, 600), [0.5, 0.5]), ((0, 60), [0.0, 0.0]), ((1920, 1140), [1.0, 1.0]), ((480, 330), [0.25, 0.25]), ((960, 20), [0.5, 0.0])] {
+            assert!(near(norm_at(x, y, (1920, 1200), barred), of), "{x} {y} {:?}", norm_at(x, y, (1920, 1200), barred));
+        }
     }
 
     #[test]

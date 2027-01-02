@@ -607,7 +607,10 @@ fn pointing(r: &RECT) -> Mouse {
         // SAFETY: plain query.
         .filter(|&vk| over && (unsafe { GetAsyncKeyState(i32::from(vk)) } < 0 || super::taps::recent(vk)))
         .collect();
-    Mouse { buttons, window: ((r.right - r.left) as f32, (r.bottom - r.top) as f32), ..Mouse::default() }
+    // (Without what is black beside the picture.)
+    let [left, top, right, bottom] = larp_gpu::picture_in_the_window();
+    let window = ((r.right - r.left) as f32 * (right - left), (r.bottom - r.top) as f32 * (bottom - top));
+    Mouse { buttons, window, ..Mouse::default() }
 }
 
 /// Reads the mouse once a poll. `wanted`: the title's world runs and the layer's menu is shut.

@@ -34,6 +34,10 @@
 //! (3840x2160), is laid over that once, where it was shrunk to 1920x1080 and stretched again. In the lab 0.4 to 0.9 ms for
 //! the one and 0.2 for the stretch it stands for, at 2999x1685.
 //!
+//! geneva (2 Jan 2027): a plane keeps its shape. It is laid as large as it fits into the middle of the window's picture ([`place`]),
+//! and what is left beside it is black. Before, it was stretched over all of it, as the lines above say: on a whole screen of 16:10
+//! everything was a ninth too tall, and in the usual window, whose frame takes more of its height than of its width, 4 % too wide.
+//!
 //! Not read in the title: the blend its own one-plane path uses for the
 //! same picture, and the order under an HDR output mode, where `frame_end`
 //! gives the interface first (the layer reports no such mode).
@@ -93,7 +97,8 @@ float4 fitted(Corner c) : SV_Target {
 const SMOOTHED: &str = r#"
 Texture2D<float4> plane : register(t0);
 SamplerState stretch : register(s0);
-cbuffer Laid : register(b0) { float2 size; float strength; float sharp; };
+// (`begins`: where the plane's first texel lies in the window's picture.)
+cbuffer Laid : register(b0) { float2 size; float strength; float sharp; float2 begins; };
 struct Corner {
     float4 at : SV_Position;
     float2 uv : TEXCOORD0;
@@ -112,7 +117,8 @@ float ends(float2 on, float2 along, float mean, float enough, out float turn) {
 }
 
 float4 smoothed(Corner c) : SV_Target {
-    int3 p = int3(c.at.xy, 0);
+    float2 here = c.at.xy - begins;
+    int3 p = int3(here, 0);
     float4 own = plane.Load(p);
     float3 up = plane.Load(p, int2(0, -1)).rgb, down = plane.Load(p, int2(0, 1)).rgb;
     float3 left = plane.Load(p, int2(-1, 0)).rgb, right = plane.Load(p, int2(1, 0)).rgb;
@@ -141,7 +147,7 @@ float4 smoothed(Corner c) : SV_Target {
     float2 along = level ? float2(texel.x, 0) : float2(0, texel.y);
     float mean = ((first ? a : b) + m) * 0.5, enough = max(abs(a - m), abs(b - m)) * 0.25;
     // Between the two rows of the edge: one read there is the mean of both.
-    float2 mid = c.at.xy * texel, on = mid + across * 0.5;
+    float2 mid = here * texel, on = mid + across * 0.5;
     float turn_a, turn_b;
     float to_a = ends(on, -along, mean, enough, turn_a), to_b = ends(on, along, mean, enough, turn_b);
     // Of the side the edge steps to at its nearer end, only the texels on this one are covered by it.
@@ -154,10 +160,52 @@ float4 smoothed(Corner c) : SV_Target {
 }
 "#;
 
+/// Where a plane of `plane` texels goes in a picture of `window`, as left, top, width and height: as large as it fits in its own
+/// shape, in the middle. All of the picture where no more than four rows or columns would be left over.
+pub(crate) fn place(window: [u32; 2], plane: [u32; 2]) -> [u32; 4] {
+    let ([w, h], [pw, ph]) = (window.map(u64::from), plane.map(u64::from));
+    if [w, h, pw, ph].contains(&0) {
+        return [0, 0, window[0], window[1]];
+    }
+    // (To the nearest whole number.)
+    let (rows, columns) = ((2 * w * ph + pw) / (2 * pw), (2 * h * pw + ph) / (2 * ph));
+    let (width, height) = if rows <= h { (w, rows) } else { (columns.min(w), h) };
+    if w - width <= 4 && h - height <= 4 {
+        return [0, 0, window[0], window[1]];
+    }
+    [(w - width) / 2, (h - height) / 2, width, height].map(|n| n as u32)
+}
+
+/// What [`place`] leaves of a picture of `window`: nothing, or a bar on two sides.
+fn beside([w, h]: [u32; 2], [x, y, width, height]: [u32; 4]) -> Vec<RECT> {
+    let all = [[0, 0, w, y], [0, y + height, w, h], [0, y, x, y + height], [x + width, y, w, y + height]];
+    let some = all.into_iter().filter(|[left, top, right, bottom]| left < right && top < bottom);
+    some.map(|r| r.map(|n| n as i32)).map(|[left, top, right, bottom]| RECT { left, top, right, bottom }).collect()
+}
+
+/// Where the title's picture stands in its window, as parts of the window's inside: left, top, right, bottom.
+static STANDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }, const { AtomicU32::new(0) }, const { AtomicU32::new(ONE) }, const { AtomicU32::new(ONE) }];
+/// The bits of 1.0.
+const ONE: u32 = 0x3F80_0000;
+
+/// A picture of `window` is shown with the title's at `[x, y, width, height]` in it.
+pub(crate) fn stands([w, h]: [u32; 2], [x, y, width, height]: [u32; 4]) {
+    let part = |at: u32, of: u32| at as f32 / of.max(1) as f32;
+    for (kept, now) in STANDS.iter().zip([part(x, w), part(y, h), part(x + width, w), part(y + height, h)]) {
+        kept.store(now.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// Where the title's picture stands in its window, as parts of the window's inside (left, top, right, bottom): for what the mouse
+/// points at (`larp-hle`).
+pub fn picture_in_the_window() -> [f32; 4] {
+    STANDS.each_ref().map(|kept| f32::from_bits(kept.load(Ordering::Relaxed)))
+}
+
 /// How a plane is laid into the window's picture.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum How {
-    /// In place of what is there, over all of it.
+    /// In place of what is there, over all of its place.
     Whole,
     /// The same, texel for texel, with its edges smoothed and the rest made clearer ([`smooths`]).
     Smooth,
@@ -322,7 +370,7 @@ impl Pass {
         let numbers = D3D12_ROOT_PARAMETER {
             ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
             Anonymous: D3D12_ROOT_PARAMETER_0 {
-                Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: 4 },
+                Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: 6 },
             },
             ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
         };
@@ -429,9 +477,9 @@ impl Pass {
 }
 
 /// Records into `list`, a list of the layer's own, the draw of `plane`
-/// over all of `back`: `back` a render target of `size` and `format`,
-/// `plane` readable by pixel shaders and viewed as `viewed`; blended over
-/// what `back` holds or in place of it (`how`). The draw sets the list's
+/// into its place in `back` ([`place`]): `back` a render target of `size` and
+/// `format`, `plane` readable by pixel shaders and viewed as `viewed`; blended
+/// over what `back` holds, or in place of it and black beside it (`how`). The draw sets the list's
 /// descriptor heap, root signature, pipeline, target, viewport, scissor
 /// and topology and puts none of them back. False if nothing was drawn.
 pub(crate) fn record(
@@ -464,24 +512,30 @@ pub(crate) fn record(
     // (the pass's own live as long as the process).
     unsafe {
         let from = plane.GetDesc();
-        let numbers = [from.Width as f32, from.Height as f32, strength().unwrap_or(0.0), sharp()];
+        let [x, y, width, height] = place(size, [from.Width as u32, from.Height]);
+        let numbers = [from.Width as f32, from.Height as f32, strength().unwrap_or(0.0), sharp(), x as f32, y as f32];
         host.device.CreateShaderResourceView(plane, Some(&view), cpu);
         crate::shows::wrote(cpu, Some(plane), "as a pass's view of a plane");
         list.SetDescriptorHeaps(&[Some(pass.views.clone())]);
         list.SetGraphicsRootSignature(&pass.root);
         list.SetPipelineState(&pipeline);
         list.SetGraphicsRootDescriptorTable(0, gpu);
-        list.SetGraphicsRoot32BitConstants(1, 4, numbers.as_ptr().cast(), 0);
+        list.SetGraphicsRoot32BitConstants(1, numbers.len() as u32, numbers.as_ptr().cast(), 0);
         list.OMSetRenderTargets(1, Some(&target), false, None);
+        // (A buffer of the window's begins with what was in it some pictures ago, or with nothing at all.)
+        let beside = beside(size, [x, y, width, height]);
+        if !beside.is_empty() && !matches!(how, How::Over | How::OverAll) {
+            list.ClearRenderTargetView(target, &[0.0, 0.0, 0.0, 1.0], Some(&beside));
+        }
         list.RSSetViewports(&[D3D12_VIEWPORT {
-            TopLeftX: 0.0,
-            TopLeftY: 0.0,
-            Width: size[0] as f32,
-            Height: size[1] as f32,
+            TopLeftX: x as f32,
+            TopLeftY: y as f32,
+            Width: width as f32,
+            Height: height as f32,
             MinDepth: 0.0,
             MaxDepth: 1.0,
         }]);
-        list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: size[0] as i32, bottom: size[1] as i32 }]);
+        list.RSSetScissorRects(&[RECT { left: x as i32, top: y as i32, right: (x + width) as i32, bottom: (y + height) as i32 }]);
         list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
         list.DrawInstanced(3, 1, 0, 0);
     }

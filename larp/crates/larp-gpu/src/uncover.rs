@@ -16,10 +16,23 @@
 //! every texel writes how near it is to the place it had a frame ago, where the nearest stays; then each
 //! looks at its own such place. Something nearer there, by a twentieth, than all that stands around the
 //! texel now has moved off it. A past outside the picture is none either. The depth is this frame's in
-//! both, so a camera that goes forward or back changes nothing. The title's own reactive mask (what is
+//! both, so a camera that goes forward or back changes nothing.
+//!
+//! geneva (2 Jan 2027): that way finds only what is still in the picture. What has left it, or gone behind
+//! something, writes nothing; and the road that comes out from under a driven car was farther off a picture
+//! ago, when the car's rear stood before it, than the rear is now: half of it went unmarked, and a red copy of
+//! the tail lights lay on it. So the picture's depth is kept for the next one. Where a texel's motion vector is
+//! the camera's own way, what it shows stands still: then the two cameras say how near it stood a picture ago,
+//! and anything nearer there by a twentieth, then, was before it. For what moves by itself (and where the
+//! camera was not read) the first way stays, and all four texels of its past nearer by a fifth count as well.
+//! On recorded frames this marks as much of the picture as before, and below the car at 98 km/h 82% in place
+//! of 36; a falsely read camera changes nothing, for then no vector is its own.
+//!
+//! The title's own reactive mask (what is
 //! drawn see-through, and has no motion vectors) is laid over it, the greater of the two at each texel.
 //!
-//! Three small compute passes at the render size, about a tenth of a millisecond at 960x540.
+//! Three small compute passes at the render size: on an Arc 140T half a millisecond at 960x544 and 0.85 at
+//! 1280x720, 0.09 and 0.15 of them for the depth and the camera of the picture before.
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -30,14 +43,22 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use crate::host::HostList;
 
 const SOURCE: &str = r#"
-cbuffer C : register(b0) { uint2 size; float2 scale; uint given; uint3 unused; };
+cbuffer C : register(b0) {
+    uint2 size; float2 scale; uint given;
+    uint known;                 // of the picture before: 0 nothing, 1 its depth, 2 its camera as well
+    uint2 unused;
+    row_major float4x4 onto;    // this picture's clip space to that of the one before, a point as a row
+};
 Texture2D<float> depth : register(t0);       // nearer is greater
 Texture2D<float2> motion : register(t1);     // times `scale`: from here to where it was, in texels
 Texture2D<float> reactive : register(t2);    // the title's, where `given`
 RWTexture2D<uint> stood : register(u0);
 RWTexture2D<float> mask : register(u1);
+RWTexture2D<float> kept : register(u2);      // this picture's depth, for the next one
+RWTexture2D<float> last : register(u3);      // the depth of the picture before
 
 float2 past(uint2 at) { return float2(at) + motion.Load(int3(at, 0)) * scale; }
+float2 texel(float4 clip) { return (clip.xy / clip.w * float2(0.5, -0.5) + 0.5) * size - 0.5; }
 
 [numthreads(8, 8, 1)]
 void clear(uint2 at : SV_DispatchThreadID) { if (all(at < size)) stood[at] = 0; }
@@ -45,7 +66,9 @@ void clear(uint2 at : SV_DispatchThreadID) { if (all(at < size)) stood[at] = 0; 
 [numthreads(8, 8, 1)]
 void stand(uint2 at : SV_DispatchThreadID) {
     if (any(at >= size)) return;
-    uint near = asuint(max(depth.Load(int3(at, 0)), 0));
+    float here = max(depth.Load(int3(at, 0)), 0);
+    kept[at] = here;
+    uint near = asuint(here);
     float2 was = past(at);
     int2 p = int2(floor(was));
     float2 f = was - p;
@@ -67,22 +90,44 @@ void look(uint2 at : SV_DispatchThreadID) {
     float2 was = past(at);
     int2 p = int2(floor(was));
     float2 f = was - p;
+    // What stands still: how near it was to the camera of the picture before.
+    bool still = false;
+    float then = 0;
+    if (known > 1) {
+        float2 seen = (float2(at) + 0.5) / size * float2(2, -2) + float2(-1, 1);
+        float4 own = mul(float4(seen, depth.Load(int3(at, 0)), 1), onto);
+        float4 front = mul(float4(seen, here, 1), onto);
+        float4 away = mul(float4(seen, 0, 1), onto);    // by the camera's turn alone
+        if (own.w > 0 && front.w > 0 && away.w > 0) {
+            float2 place = texel(own), turned = texel(away);
+            // (Where the two lie together, as around the point a camera drives to, a car ahead that keeps its distance has the
+            // vector of something still: the first way for those.)
+            still = distance(place, was) <= 1.5 && distance(place, turned) > 3;
+            then = max(front.z / front.w, 0);
+        }
+    }
     float covered = 0;
+    float least = 1;
     [unroll] for (int i = 0; i < 4; i++) {
         int2 o = int2(i & 1, i >> 1);
         float w = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y);
-        if (asfloat(stood[clamp(p + o, 0, int2(size) - 1)]) > here * 1.05) covered += w;
+        int2 t = clamp(p + o, 0, int2(size) - 1);
+        float stand = last[t];
+        if (w > 0.05) least = min(least, stand);
+        // (5e-6: five kilometres off. Farther things are all alike.)
+        if (still ? stand > then * 1.05 + 5e-6 : asfloat(stood[t]) > here * 1.05) covered += w;
     }
     bool outside = any(was < -0.5) || any(was > float2(size) - 0.5);
     float doubt = outside ? 1 : saturate(covered * 2);
+    if (known > 0 && !still && least > here * 1.2 + 5e-6) doubt = 1;
     mask[at] = given ? max(doubt, saturate(reactive.Load(int3(at, 0)))) : doubt;
 }
 "#;
 
-const CONSTANTS: u32 = 8;
-/// Views in our heap, five a frame, used in turn: a pass a frame, and no list is 32 frames old.
+const CONSTANTS: u32 = 24;
+/// Views in our heap, seven a frame, used in turn: a pass a frame, and no list is 32 frames old.
 const SETS: u32 = 32;
-const SET: u32 = 5;
+const SET: u32 = 7;
 const READ: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 const WRITE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
@@ -104,14 +149,26 @@ pub(crate) struct Frame<'a> {
     pub size: [u32; 2],
     /// What the motion vectors are multiplied by for texels.
     pub scale: [f32; 2],
+    /// The title begins anew with this picture: the one before says nothing.
+    pub reset: bool,
+    /// The camera it was drawn with, where it could be read.
+    pub seen: Option<crate::dlssfg::Seen>,
 }
 
-/// Our two pictures: the nearest that stood at each place (always in the unordered access state), and
-/// the mask (between lists in the state shaders read in).
+/// Our pictures: the nearest that stood at each place and the depth of this picture and of the one before (in
+/// turn), always in the unordered access state; and the mask (between lists in the state shaders read in).
 #[derive(Clone)]
 struct Ours {
     stood: ID3D12Resource,
     mask: ID3D12Resource,
+    deep: [ID3D12Resource; 2],
+}
+
+/// What is known of the picture before: which of [`Ours::deep`] holds its depth, if one does, and its camera.
+#[derive(Clone, Copy, Default)]
+struct Before {
+    at: Option<usize>,
+    seen: Option<crate::dlssfg::Seen>,
 }
 
 struct Pass {
@@ -123,6 +180,7 @@ struct Pass {
     root: ID3D12RootSignature,
     passes: [ID3D12PipelineState; 3],
     ours: Mutex<Option<Ours>>,
+    before: Mutex<Before>,
 }
 
 // SAFETY: D3D12 objects are free-threaded.
@@ -161,7 +219,7 @@ impl Pass {
             RegisterSpace: 0,
             OffsetInDescriptorsFromTableStart: at,
         };
-        let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 2, 3)];
+        let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 4, 3)];
         let params = [
             crate::host::root_param_constants(0, CONSTANTS),
             D3D12_ROOT_PARAMETER {
@@ -214,6 +272,7 @@ impl Pass {
                 root,
                 passes,
                 ours: Mutex::new(None),
+                before: Mutex::new(Before::default()),
             })
         }
     }
@@ -246,11 +305,13 @@ impl Pass {
             unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made) }.ok()?;
             made
         };
-        let (Some(stood), Some(mask)) = (texture(DXGI_FORMAT_R32_UINT, WRITE), texture(DXGI_FORMAT_R8_UNORM, READ)) else {
+        let deep = || texture(DXGI_FORMAT_R32_FLOAT, WRITE);
+        let (Some(stood), Some(mask), Some(one), Some(other)) = (texture(DXGI_FORMAT_R32_UINT, WRITE), texture(DXGI_FORMAT_R8_UNORM, READ), deep(), deep()) else {
             give_up(format!("no pictures of {}x{}", size[0], size[1]));
             return None;
         };
-        let made = Ours { stood, mask };
+        *self.before.lock().unwrap_or_else(|e| e.into_inner()) = Before::default();
+        let made = Ours { stood, mask, deep: [one, other] };
         *ours = Some(made.clone());
         Some(made)
     }
@@ -276,13 +337,29 @@ impl Pass {
         read(Some(frame.motion), formats[1], 1);
         read(frame.reactive, formats[2], 2);
         let ([w, h], [x, y]) = (frame.size, frame.scale.map(f32::to_bits));
-        let constants: [u32; CONSTANTS as usize] = [w, h, x, y, u32::from(frame.reactive.is_some()), 0, 0, 0];
+        // The picture before, and this one in its place for the next.
+        let (now, then) = {
+            let mut before = self.before.lock().unwrap_or_else(|e| e.into_inner());
+            let then = if frame.reset { Before::default() } else { *before };
+            let now = before.at.map_or(0, |at| at ^ 1);
+            *before = Before { at: Some(now), seen: frame.seen };
+            (now, then)
+        };
+        let onto = then.at.and_then(|_| Some(frame.seen?.onto(then.seen.as_ref()?)));
+        let known = if onto.is_some() { 2 } else { u32::from(then.at.is_some()) };
+        let mut constants = [0u32; CONSTANTS as usize];
+        constants[..6].copy_from_slice(&[w, h, x, y, u32::from(frame.reactive.is_some()), known]);
+        for (c, v) in constants[8..].iter_mut().zip(onto.unwrap_or_default().iter().flatten()) {
+            *c = v.to_bits();
+        }
         let done = D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_UAV, ..Default::default() };
         // SAFETY: an open list; slots of our heap as above; live resources, ours kept by the list and by
         // the pass; constants of the root signature's count.
         unsafe {
             device.CreateUnorderedAccessView(&ours.stood, None::<&ID3D12Resource>, None, cpu(3));
             device.CreateUnorderedAccessView(&ours.mask, None::<&ID3D12Resource>, None, cpu(4));
+            device.CreateUnorderedAccessView(&ours.deep[now], None::<&ID3D12Resource>, None, cpu(5));
+            device.CreateUnorderedAccessView(&ours.deep[now ^ 1], None::<&ID3D12Resource>, None, cpu(6));
             l.ResourceBarrier(&[crate::host::transition(&ours.mask, READ, WRITE)]);
             l.SetDescriptorHeaps(&[Some(self.views.clone())]);
             l.SetComputeRootSignature(&self.root);
@@ -330,7 +407,9 @@ pub(crate) fn record(list: &HostList, frame: &Frame) -> Option<ID3D12Resource> {
         return None;
     }
     // SAFETY: as above.
-    let share = frame.reactive.map(|t| unsafe { t.GetDesc() }).filter(&holds).and_then(|d| share_view(d.Format));
+    let theirs = frame.reactive.map(|t| unsafe { t.GetDesc() });
+    let given = theirs.as_ref().map(|d| (d.Width, d.Height, d.Format.0));
+    let share = theirs.filter(&holds).and_then(|d| share_view(d.Format));
     let frame = Frame { reactive: frame.reactive.filter(|_| share.is_some()), ..*frame };
     let ours = pass.ours(&host.device, frame.size)?;
     crate::cardzones::own(list, "layer: uncovered places");
@@ -339,6 +418,7 @@ pub(crate) fn record(list: &HostList, frame: &Frame) -> Option<ID3D12Resource> {
     pass.commands(&host.device, list.list(), &frame, [near, moved, share.unwrap_or(DXGI_FORMAT_R8_UNORM)], &ours);
     list.keep(&ours.mask);
     list.keep(&ours.stood);
+    ours.deep.iter().for_each(|d| list.keep(d));
     static SAID: OnceLock<()> = OnceLock::new();
     if SAID.set(()).is_ok() {
         tracing::info!(
@@ -346,6 +426,8 @@ pub(crate) fn record(list: &HostList, frame: &Frame) -> Option<ID3D12Resource> {
             depth = depth.Format.0,
             motion = motion.Format.0,
             titles_mask = share.map_or(0, |f| f.0),
+            titles_picture = ?given,
+            camera = frame.seen.is_some(),
             "uncovered places: the first frame's marked for the upscaler"
         );
     }

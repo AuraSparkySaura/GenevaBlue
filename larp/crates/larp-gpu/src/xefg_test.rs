@@ -1,7 +1,7 @@
 //! XeSS frame generation on this machine's card, through the layer's own present (geneva, 31 Dec 2026).
 use super::*;
 use std::sync::Arc;
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
 
 #[test]
 fn the_key_goes_round() {
@@ -46,7 +46,8 @@ impl tracing::Subscriber for Lines {
 
 /// Opens a window for some seconds. By itself: `LARP_XESS_PATH=<folder> .. xefg_test --include-ignored --nocapture`; with
 /// `LARP_TEST_CHECKER=1` under Direct3D's checker; with `LARP_XEFG_SHOT=<file.bmp>` a picture of the window with nothing but
-/// made-up pictures in it; with `LARP_TEST_GIVE_UP=1` a set up that does not end in time.
+/// made-up pictures in it (and `<file.bmp>.whole.bmp`, the same over the whole screen); with `LARP_TEST_GIVE_UP=1` a set up that does
+/// not end in time; with `LARP_TEST_LINES=1080` in pictures of no more rows than that (`present_lines`).
 #[test]
 #[ignore = "opens a window; needs LARP_XESS_PATH"]
 fn pictures_are_made_up_between_presents() {
@@ -56,6 +57,7 @@ fn pictures_are_made_up_between_presents() {
     larp_core::config::install(larp_core::config::Profile {
         xess_path: Some(env("LARP_XESS_PATH").expect("LARP_XESS_PATH").into()),
         present_size: Some("window".into()),
+        present_lines: env("LARP_TEST_LINES").map(|n| n.parse().expect("a number of rows")),
         one_list: Some(true),
         last_smooth: Some(0.75),
         last_sharp: Some(0.9),
@@ -245,6 +247,42 @@ fn pictures_are_made_up_between_presents() {
         let (_, named, count) = run("another size", 50, true);
         assert!(named == 50 && count >= 2 * 50 - 6, "another size: {named} named, {count} shown of 50");
     }
+    // The whole screen, by the key: no frame, the picture in its own shape with black beside it, and as it was by the key again.
+    let rect = || {
+        let mut r = RECT::default();
+        // SAFETY: our window; room for the answer.
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowRect(hwnd, &mut r) }.unwrap();
+        r
+    };
+    let key = || {
+        use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_SYSKEYDOWN};
+        // SAFETY: a message with plain values to our window, whose thread answers it.
+        unsafe { SendMessageW(hwnd, WM_SYSKEYDOWN, Some(WPARAM(0x0D)), Some(LPARAM(1 << 29))) };
+    };
+    let screen = {
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+        let mut told = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        // SAFETY: plain questions; room for the answer, whose size is said.
+        assert!(unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut told) }.as_bool());
+        told.rcMonitor
+    };
+    let framed = rect();
+    key();
+    assert_eq!(rect(), screen);
+    let (_, named, count) = run("the whole screen", 50, true);
+    assert!(named == 50 && count >= 2 * 50 - 6, "the whole screen: {named} named, {count} shown of 50");
+    larp_core::outln!("the picture stands at {:?} of the window", crate::planes::picture_in_the_window());
+    if let Some(path) = env("LARP_XEFG_SHOT") {
+        // SAFETY: as above.
+        held().as_mut().map(|m| unsafe { (m.api.debug)(m.context, 0, 1, std::ptr::null_mut()) });
+        run("the whole screen, made-up pictures alone", 30, true);
+        grab(&format!("{path}.whole.bmp"));
+        held().as_mut().map(|m| unsafe { (m.api.debug)(m.context, 0, 0, std::ptr::null_mut()) });
+    }
+    key();
+    assert_eq!(rect(), framed);
+    let (_, named, count) = run("with its frame again", 50, true);
+    assert!(named == 50 && count >= 2 * 50 - 6, "with its frame again: {named} named, {count} shown of 50");
     // What a call waits for: the queue stands at a value that comes two seconds later. A call that waits for the queue is a danger where
     // the title's picture is made: what the queue stands at may be waiting for the lock that thread holds.
     struct Given(ID3D12Fence);
@@ -270,9 +308,9 @@ fn pictures_are_made_up_between_presents() {
         larp_core::outln!("while the queue stands, {what}: {took:?}{}", if took > Duration::from_millis(1800) { " WAITS FOR THE QUEUE" } else { "" });
         gives.join().unwrap();
     };
-    while_it_stands("another number of pictures", &mut || held().as_mut().unwrap().tell(2));
-    while_it_stands("off", &mut || held().as_mut().unwrap().tell(0));
-    while_it_stands("on again", &mut || held().as_mut().unwrap().tell(1));
+    while_it_stands("another number of pictures", &mut || held().as_mut().unwrap().tell(2, None));
+    while_it_stands("off", &mut || held().as_mut().unwrap().tell(0, None));
+    while_it_stands("on again", &mut || held().as_mut().unwrap().tell(1, None));
     while_it_stands("a present with a named frame", &mut || {
         frame += 1;
         draw(frame);
@@ -282,6 +320,107 @@ fn pictures_are_made_up_between_presents() {
     // SAFETY: a plain query.
     unsafe { device.GetDeviceRemovedReason() }.expect("the device is there");
     std::thread::sleep(Duration::from_millis(300));
+}
+
+/// What ended a start on 2 Jan 2027: the frame generation's programs made by the driver while the upscaler had it make its own. By itself: `LARP_XESS_PATH=<folder> .. its_programs_beside_others --include-ignored --nocapture`: both are
+/// made again and again for `LARP_TEST_SECONDS` (30; 0: once). `LARP_TEST_TOGETHER=1`: without taking turns (`crate::taketurns`), which
+/// is to show the fault. `LARP_TEST_STORED=<the folder of a package that was played>`: and beside them every saved program of the
+/// title's once.
+#[test]
+#[ignore = "needs LARP_XESS_PATH; the process ends where the driver does not stand it"]
+fn its_programs_beside_others() {
+    let env = |name: &str| std::env::var(name).ok();
+    let _ = tracing::subscriber::set_global_default(Lines);
+    let folder = std::path::PathBuf::from(env("LARP_XESS_PATH").expect("LARP_XESS_PATH"));
+    let mut profile = larp_core::config::Profile::default();
+    let package = env("LARP_TEST_STORED");
+    if let Some(package) = &package {
+        let file = std::path::Path::new(package).join("settings.ini");
+        let lines = std::fs::read_to_string(&file).unwrap().replace("@here", package);
+        profile = larp_core::config::Profile::parse(&file, &lines, None, |_, _| true).unwrap();
+        profile.pipeline_workers = Some(16);
+    }
+    profile.xess_path = Some(folder.clone());
+    let cache = profile.cache_dir.clone();
+    larp_core::config::install(profile).expect("alone in its process");
+    if let Some(cache) = cache {
+        crate::pipeline::use_pipeline_cache(cache.join("pipelines"));
+        crate::shader_cache::use_shader_cache(cache.join("shaders"));
+        crate::shader_replace::open().unwrap();
+    }
+    crate::taketurns::OFF.store(env("LARP_TEST_TOGETHER").is_some(), Relaxed);
+    let host = crate::host::host().expect("graphics device");
+    crate::xess::prepare().unwrap();
+    let api = api::load(&folder).unwrap();
+    let most = Duration::from_secs(env("LARP_TEST_SECONDS").map_or(30, |n| n.parse().unwrap()));
+    let (began, over, mut times) = (Instant::now(), AtomicBool::new(false), 0);
+    let (upscalers, late) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
+    struct Over<'a>(&'a AtomicBool);
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+        }
+    }
+    std::thread::scope(|s| {
+        // (Also where the set ups end in a panic: the scope waits for the upscalers' thread.)
+        let _over = Over(&over);
+        if package.is_some() {
+            let all = || crate::pipeline::load_listed(0, 14, None, |line| larp_core::outln!("{line}")).unwrap();
+            std::thread::Builder::new().name("larp-test-all".into()).spawn_scoped(s, all).unwrap();
+        }
+        s.spawn(|| {
+            while !over.load(Relaxed) {
+                let (context, answer) = crate::xess::create(0x29, [1280, 720], [1920, 1080]);
+                assert_eq!(answer, crate::ffx::OK);
+                // Put off, it is asked for again at each picture, as the title's dispatches do.
+                let mut times = 0;
+                while !context.stands() {
+                    if over.load(Relaxed) {
+                        return;
+                    }
+                    times += 1;
+                    std::thread::sleep(Duration::from_millis(16));
+                }
+                late.fetch_add(u32::from(times > 0), Relaxed);
+                drop(context);
+                upscalers.fetch_add(1, Relaxed);
+            }
+        });
+        loop {
+            let desc = DXGI_SWAP_CHAIN_DESC1 {
+                Width: 1920,
+                Height: 1080,
+                Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount: 3,
+                SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+                ..Default::default()
+            };
+            // SAFETY: a plain creation.
+            let factory: IDXGIFactory2 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)) }.unwrap();
+            let hidden = Hidden::new(&desc).unwrap();
+            let work = Work { device: host.device.clone(), hwnd: hidden.hwnd, desc, queue: host.drawing_queue().clone(), factory, began: Instant::now() };
+            let turn = crate::taketurns::turn(Duration::from_secs(60)).expect("the upscaler lets its turn go");
+            let (asked, before) = (work.began.elapsed(), upscalers.load(Relaxed));
+            let ([latency, context], _) = on(&api, &work, hidden.hwnd).unwrap();
+            // SAFETY: contexts of ours that nothing uses, the one that leans on the other first.
+            unsafe {
+                (api.destroy)(context);
+                (api.ll_destroy)(latency);
+            }
+            let beside = upscalers.load(Relaxed) - before;
+            drop(turn);
+            times += 1;
+            larp_core::outln!("set up {times}: {:?}, {asked:?} of them until its turn; {beside} upscalers made meanwhile", work.began.elapsed());
+            if began.elapsed() >= most {
+                break;
+            }
+        }
+    });
+    // SAFETY: a plain query.
+    unsafe { host.device.GetDeviceRemovedReason() }.expect("the device is there");
+    larp_core::outln!("{times} set ups and {} upscalers stood, {} of these put off first", upscalers.load(Relaxed), late.load(Relaxed));
 }
 
 /// What the screen shows of the window, as a .bmp.

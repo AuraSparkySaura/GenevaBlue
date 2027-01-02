@@ -271,43 +271,94 @@ unsafe impl Send for Runtime {}
 // SAFETY: as above.
 unsafe impl Sync for Runtime {}
 
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        if let Some(api) = API.get() {
+/// geneva (2 Jan 2027): contexts to be destroyed, in a turn of this library's ([`crate::taketurns`]): at once, or when the next one is made.
+static LEFT: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+fn destroy_left(_: &crate::taketurns::Turn) {
+    let left = std::mem::take(&mut *LEFT.lock().unwrap_or_else(|e| e.into_inner()));
+    if let Some(api) = API.get() {
+        for handle in left {
             // SAFETY: a context the runtime made; no list that recorded with it is still to run.
-            unsafe { (api.destroy)(self.handle) };
+            unsafe { (api.destroy)(handle as Handle) };
         }
     }
 }
 
-/// The XeSS side of a context the title made; none where the runtime refused it.
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        LEFT.lock().unwrap_or_else(|e| e.into_inner()).push(self.handle as usize);
+        if let Some(turn) = crate::taketurns::turn(SHORTLY) {
+            destroy_left(&turn);
+        }
+    }
+}
+
+/// The XeSS side of a context the title made.
 pub(crate) struct Context {
-    runtime: Option<Arc<Runtime>>,
+    /// None where the runtime refused it.
+    runtime: OnceLock<Option<Arc<Runtime>>>,
+    flags: u32,
     max_render: [u32; 2],
     output: [u32; 2],
 }
 
-/// `ffxCreateContext` for XeSS: a context for the title's flags and sizes, its programs built now.
+/// How long the frame generation may have been at its programs for a picture of the title's to wait for it ([`crate::taketurns`]).
+const SHORTLY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// `ffxCreateContext` for XeSS: a context for the title's flags and sizes, its programs built now. geneva (2 Jan 2027): or at one of its
+/// pictures, where the frame generation is at its own. That takes some 2.5 s, but 16 s and more the first time on a PC, and the title's
+/// thread does not wait for it.
 pub(crate) fn create(flags: u32, max_render: [u32; 2], output: [u32; 2]) -> (Context, u32) {
-    let refused = |why: String| {
-        tracing::error!("XeSS: the title's upscaler context was not made: {why}; its dispatches record nothing");
-        (Context { runtime: None, max_render, output }, crate::ffx::ERROR)
+    let context = Context { runtime: OnceLock::new(), flags, max_render, output };
+    let answer = match context.runtime(std::time::Duration::from_secs(4)) {
+        Some(Some(_)) => crate::ffx::OK,
+        Some(None) => crate::ffx::ERROR,
+        None => {
+            tracing::info!("XeSS: the title's upscaler context is made later, the frame generation is still at its programs");
+            crate::ffx::OK
+        }
     };
-    let (Some(api), Some(host)) = (API.get(), crate::host::host()) else { return refused("no runtime or host device".into()) };
-    let began = std::time::Instant::now();
-    let (runtime, built) = match Runtime::new(api, host.device.as_raw(), init_flags(flags, flags & FFX_AUTO_EXPOSURE == 0, masks(flags))) {
-        Ok(made) => made,
-        Err(result) => return refused(format!("the runtime refused it ({})", says(result))),
-    };
-    tracing::info!(
-        flags = format_args!("{flags:#x}"),
-        max_render = format_args!("{}x{}", max_render[0], max_render[1]),
-        output = format_args!("{}x{}", output[0], output[1]),
-        programs = %says(built),
-        build_ms = began.elapsed().as_millis() as u64,
-        "XeSS: the title's upscaler context made"
-    );
-    (Context { runtime: Some(Arc::new(runtime)), max_render, output }, crate::ffx::OK)
+    (context, answer)
+}
+
+impl Context {
+    /// The runtime's context, made by the first who asks; `Some(None)`: refused. None: not now, the frame generation has been at its
+    /// programs for longer than `patience`.
+    fn runtime(&self, patience: std::time::Duration) -> Option<Option<Arc<Runtime>>> {
+        if let Some(made) = self.runtime.get() {
+            return Some(made.clone());
+        }
+        let turn = crate::taketurns::turn(patience)?;
+        destroy_left(&turn);
+        let make = || {
+            let Self { flags, max_render, output, .. } = *self;
+            let refused = |why: String| tracing::error!("XeSS: the title's upscaler context was not made: {why}; its dispatches record nothing");
+            let (Some(api), Some(host)) = (API.get(), crate::host::host()) else {
+                refused("no runtime or host device".into());
+                return None;
+            };
+            let began = std::time::Instant::now();
+            let flags_of_it = init_flags(flags, flags & FFX_AUTO_EXPOSURE == 0, masks(flags));
+            let made = Runtime::new(api, host.device.as_raw(), flags_of_it);
+            let (runtime, built) = made.map_err(|result| refused(format!("the runtime refused it ({})", says(result)))).ok()?;
+            tracing::info!(
+                flags = format_args!("{flags:#x}"),
+                max_render = format_args!("{}x{}", max_render[0], max_render[1]),
+                output = format_args!("{}x{}", output[0], output[1]),
+                programs = %says(built),
+                build_ms = began.elapsed().as_millis() as u64,
+                "XeSS: the title's upscaler context made"
+            );
+            Some(Arc::new(runtime))
+        };
+        Some(self.runtime.get_or_init(make).clone())
+    }
+
+    /// (The card test: one of its pictures asks for it.)
+    #[cfg(test)]
+    pub(crate) fn stands(&self) -> bool {
+        self.runtime(SHORTLY).is_some_and(|made| made.is_some())
+    }
 }
 
 /// The title's depth and motion vectors are of the kind the mask is made from, and it is not left out
@@ -325,7 +376,9 @@ fn doubted(list: &crate::host::HostList, ctx_flags: u32, d: &DispatchUpscale) ->
     // SAFETY: the dispatch's host resources, alive while its list records.
     let picture = |i: usize| unsafe { ID3D12Resource::from_raw_borrowed(&named[i]) };
     let (depth, motion, reactive) = (picture(1)?, picture(2)?, picture(4));
-    crate::uncover::record(list, &crate::uncover::Frame { depth, motion, reactive, size: d.render, scale: scale_of(d) })
+    // (The depth is inverted, or there were no mask: `masks`.)
+    let seen = crate::dlssfg::Seen::now(d.planes, d.fov, true);
+    crate::uncover::record(list, &crate::uncover::Frame { depth, motion, reactive, size: d.render, scale: scale_of(d), reset: d.reset != 0, seen })
 }
 
 /// What the title's motion vectors are multiplied by for texels of the picture rendered.
@@ -344,7 +397,16 @@ fn failed(what: &str, result: i32) -> bool {
 
 /// `ffxDispatch` on an XeSS context: recorded into the title's host list where its dispatch stands.
 pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_list: This) -> u32 {
-    let (Some(api), Some(runtime)) = (API.get(), ctx.runtime.clone()) else { return crate::ffx::ERROR };
+    // geneva (2 Jan 2027): (Not now: this picture goes without it, and the next one asks again. The window shows none before the frame
+    // generation stands.)
+    let Some(made) = ctx.runtime(SHORTLY) else { return crate::ffx::OK };
+    let (Some(api), Some(runtime)) = (API.get(), made) else { return crate::ffx::ERROR };
+    // (Its first picture has the driver make more, in a turn as well.)
+    let first = runtime.state.lock().unwrap_or_else(|e| e.into_inner()).flags.is_none();
+    let turn = if first { crate::taketurns::turn(SHORTLY) } else { None };
+    if first && turn.is_none() {
+        return crate::ffx::OK;
+    }
     crate::fsr::record(ctx_flags, desc, title_list, "layer: XeSS upscale", true, |list, d| {
         // (Held whatever the runtime answers: it may have recorded before it failed.)
         list.hold(Box::new(runtime.clone()));
