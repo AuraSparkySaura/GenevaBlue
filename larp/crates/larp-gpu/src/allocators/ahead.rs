@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
 
-use super::{ALIVE, ALL, COMPUTE, COPY, COUNTS, DIRECT, FREE, KINDS, LEVELS, LEVELS_MOST, LONG, Pooled, State};
+use super::{ALIVE, ALL, COMPUTE, COPY, COUNTS, DIRECT, FREE, LEVELS, LEVELS_MOST, LONG, Pooled, State, type_of};
 
 /// What the growing list holds: mesh draws, vertex draws, dispatches, clears, copies. The mesh draws alone take 109 KiB
 /// of commands and 128 KiB of numbers (two stages of 256 bytes); the rest is for the memory only their kind takes.
@@ -376,11 +376,11 @@ impl Grower {
                 None
             };
             let list: ID3D12GraphicsCommandList6 =
-                device.cast::<ID3D12Device4>()?.CreateCommandList1(0, KINDS[kind], D3D12_COMMAND_LIST_FLAG_NONE)?;
+                device.cast::<ID3D12Device4>()?.CreateCommandList1(0, type_of(kind), D3D12_COMMAND_LIST_FLAG_NONE)?;
             Ok(Grower {
                 kind,
                 times: times(kind),
-                queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: KINDS[kind], ..Default::default() })?,
+                queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: type_of(kind), ..Default::default() })?,
                 fence: device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?,
                 sent: 0,
                 list,
@@ -401,7 +401,7 @@ impl Grower {
         // SAFETY: a list and objects of our own; an allocator is let go or reset only once the card is done with its list.
         unsafe {
             for _ in 0..count {
-                let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(KINDS[self.kind])?;
+                let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(type_of(self.kind))?;
                 self.list.Reset(&allocator, None)?;
                 self.fill();
                 self.list.Close()?;

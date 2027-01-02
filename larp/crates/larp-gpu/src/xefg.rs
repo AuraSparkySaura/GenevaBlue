@@ -167,6 +167,14 @@ pub(crate) fn stands() -> bool {
     true
 }
 
+/// The title stands still because the card ends nothing of what it was given ([`crate::stall`]). Noted for the next start, which
+/// then gives it all its work in one row (`safe_mode`, `apps/larp/src/launch.rs`).
+pub(crate) fn card_stands() -> bool {
+    note_for_the_next_start(Some(larp_core::config::CARD_STOOD));
+    tracing::warn!("the graphics card has ended nothing for a while that it was given; if the run ends here, the next start goes into safe mode");
+    true
+}
+
 /// It goes on after all.
 pub(crate) fn moves_again() {
     note_for_the_next_start(None);

@@ -357,6 +357,7 @@ impl Host {
                 D3D12_TILE_MAPPING_FLAG_NONE,
             );
         }
+        self.behind_the_page();
     }
 
     /// The flights of host queue `of` the card may still be running whose
@@ -491,6 +492,10 @@ impl Host {
     /// queue's wait for the copy queue ([`Host::behind_copies`]) is for a
     /// signal the copy queue got before or gets behind this.
     fn copies_behind_tiles(&self) {
+        // (The mappings are ahead of them on their queue.)
+        if !crate::queues::copies_apart() {
+            return;
+        }
         let value = self.tiles_sent.load(Ordering::Relaxed);
         if value <= self.tiles_waited.load(Ordering::Relaxed) {
             return;

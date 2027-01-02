@@ -40,6 +40,15 @@ pub fn unfinished_setup(cache: &Path) -> PathBuf {
     cache.join("frame-generation-setup.txt")
 }
 
+/// The file that is in the cache's folder `cache` while the pipelines saved there were made with Windows' developer mode off: the
+/// graphics driver builds a program in full before it is used only where that is on (`background_work = off`).
+pub fn quick_builds(cache: &Path) -> PathBuf {
+    cache.join("made-without-developer-mode.txt")
+}
+
+/// What that file says after a run in which the card ended nothing more of what it was given.
+pub const CARD_STOOD: &str = "The graphics card did not finish its work.";
+
 /// What that file says after a run that stood still when frame generation made its first pictures.
 pub const STOOD_STILL: &str = "The game stood still when Intel's frame generation made its first pictures.";
 
@@ -178,6 +187,7 @@ options! {value,reference;
     compute_fresh: bool = flag(value)?;
     compute_on_demand: bool = flag(value)?;
     compute_queue: bool = flag(value)?;
+    copy_queue: bool = flag(value)?;
     cores: String = choice(value, "fast|free|title|wide")?;
     d3d12_debug: bool = presence(value)?;
     d3d12_dred: bool = presence(value)?;

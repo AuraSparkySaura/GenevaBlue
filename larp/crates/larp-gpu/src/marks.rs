@@ -76,6 +76,9 @@ impl Board {
     }
 }
 
+/// What [`state`] says of a list that has ended.
+pub(crate) const ENDED: &str = ", ended";
+
 /// How far the card came with a list.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum State {
@@ -101,7 +104,7 @@ impl State {
         match self {
             State::Waits => ", not begun by the card",
             State::Begun => ", THE CARD WAS IN IT",
-            State::Ended => ", ended",
+            State::Ended => ENDED,
             State::Gone => "",
         }
     }

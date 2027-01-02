@@ -140,9 +140,12 @@ fn create() -> windows::core::Result<Host> {
         // the device at a mesh pipeline whose pixel program asks it; `HOST_HELPER_LANES`).
         {
             use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
-            let card = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
-                .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(device.GetAdapterLuid()))
-                .and_then(|a| a.GetDesc1());
+            let adapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
+                .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(device.GetAdapterLuid()));
+            let card = adapter.as_ref().map_err(Clone::clone).and_then(|a| a.GetDesc1());
+            if let Ok(adapter) = &adapter {
+                crate::thispc::seen(adapter);
+            }
             let (vendor, number) = card.as_ref().map_or((0, 0), |d| (d.VendorId, d.DeviceId));
             // Memory of its own, or the PC's (`cardmem/shared.rs`).
             let mut memory = D3D12_FEATURE_DATA_ARCHITECTURE1::default();
@@ -161,6 +164,7 @@ fn create() -> windows::core::Result<Host> {
                     if apart { "memory of its own" } else { "the PC's memory" }
                 );
             }
+            tracing::info!("this PC: {}", crate::thispc::said());
             let intel = vendor == 0x8086;
             larp_shader::emit::set_host_helper_lanes(!intel);
             // Nor a limit on offsets through its views (`HOST_BOUNDS`).
@@ -188,10 +192,11 @@ fn create() -> windows::core::Result<Host> {
         })?;
         let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
         let compute_fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
-        let copy_queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-            Type: D3D12_COMMAND_LIST_TYPE_COPY,
-            ..Default::default()
-        })?;
+        let copy_queue: ID3D12CommandQueue = if crate::queues::copies_apart() {
+            device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_COPY, ..Default::default() })?
+        } else {
+            queue.clone()
+        };
         let copy_fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
         let tiles_fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
         let event = CreateEventW(None, false, false, None)?;
@@ -259,10 +264,16 @@ fn background_work(device: &ID3D12Device) {
             None,
         )
     };
-    match result {
+    match &result {
         Ok(()) => tracing::info!("host device: background work off (background_work=off: SetBackgroundProcessingMode)"),
-        Err(e) => tracing::warn!(error = %e, "host device: background work left on: SetBackgroundProcessingMode refused"),
+        // (The runtime's own words: "DISABLE_BACKGROUND_WORK [..] require developer mode".)
+        Err(e) => tracing::warn!(
+            error = %e,
+            "host device: background work left on: refused, as it is where Windows' developer mode is off. The driver then builds every \
+             program quickly first and in full beside the title: geneva was not played so"
+        ),
     }
+    crate::thispc::builds(result.is_ok());
 }
 
 fn enhanced_barriers(device: &ID3D12Device) -> windows::core::Result<()> {

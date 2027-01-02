@@ -57,6 +57,9 @@ impl Host {
                         list.CopyBufferRegion(&copy.to, copy.at, &copy.from, copy.offset, copy.len);
                     }
                     label(&list, "copies end");
+                    if !crate::queues::copies_apart() {
+                        crate::barriers::copied_on(&list)?;
+                    }
                     list.Close()?;
                     self.copy_queue.ExecuteCommandLists(&[Some(list.cast()?)]);
                     crate::cardzones::submitted(2, 1);
@@ -86,6 +89,10 @@ impl Host {
     /// under the lock of [`Host::copy_waited`], so that whatever any thread
     /// sends to the queue after it returns is behind the copies.
     fn behind_copies(&self, queue: usize) {
+        // (They are ahead of it on the queue itself.)
+        if queue == crate::queues::GRAPHICS && !crate::queues::copies_apart() {
+            return;
+        }
         if RUNTIME.copies_unsignalled.swap(false, Ordering::Relaxed) {
             let value = self.copy_sent.load(Ordering::Acquire) + 1;
             // SAFETY: our queue and its fence.
@@ -397,7 +404,7 @@ impl Host {
                     (hosted.on_copy_queue(), None)
                 }
             };
-            if reaches && !drawn {
+            if reaches && !drawn && crate::queues::copies_apart() {
                 ahead.push(op);
             } else {
                 if let Some(into) = into {

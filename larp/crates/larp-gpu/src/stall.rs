@@ -253,7 +253,7 @@ fn after_s() -> u64 {
 /// them by then: a title stood still for three and a half minutes on another PC, and nothing that came through said who held
 /// the others up. The last is shortly before the title ends itself (`crate::pipeline` keeps its watchdog quiet for three
 /// minutes, and it waits 30 s more).
-const AGAIN: [u64; 2] = [60, 200];
+const AGAIN: [u64; 3] = [15, 60, 200];
 
 /// The seconds without a new frame after which a stall already said `said` times is said once more; `after`: [`after_s`].
 fn due(said: usize, after: u64) -> Option<u64> {
@@ -264,8 +264,11 @@ fn due(said: usize, after: u64) -> Option<u64> {
     }
 }
 
-/// Seconds without a new frame after which a run may be lost ([`crate::xefg::stands`]).
+/// Seconds without a new frame after which a run may be lost ([`crate::xefg::stands`], [`crate::xefg::card_stands`]).
 const LOST_S: u64 = 30;
+
+/// Seconds after which the card's queues are looked at, to tell at [`LOST_S`] whether anything has ended since.
+const LOOK_S: u64 = 15;
 
 /// Starts the thread that watches for stalls, once.
 pub(crate) fn start() {
@@ -285,13 +288,17 @@ pub(crate) fn start() {
             let mut world = false;
             // The next start is told of this stand.
             let mut noted = false;
+            // Where the card's queues stood when it had lasted for a while, and the passes of this loop since the last frame: each
+            // takes a tenth of a second at least, and a clock would also count the time the PC slept.
+            let mut card = None;
+            let mut passes = 0;
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(100));
                 COARSE.store(now_ms(), Relaxed);
                 crate::host::tick();
                 let now = crate::frame::current();
                 if now != frame {
-                    (frame, since, said) = (now, std::time::Instant::now(), 0);
+                    (frame, since, said, card, passes) = (now, std::time::Instant::now(), 0, None, 0);
                     world = !crate::frame::flat();
                     if std::mem::take(&mut noted) {
                         crate::xefg::moves_again();
@@ -299,8 +306,17 @@ pub(crate) fn start() {
                     continue;
                 }
                 let s = since.elapsed().as_secs();
-                if s >= LOST_S && !noted {
-                    noted = crate::xefg::stands();
+                passes += 1;
+                if passes >= LOOK_S * 10 && card.is_none() {
+                    card = crate::host::host().map(crate::host::Host::stands);
+                }
+                if passes >= LOST_S * 10 && !noted {
+                    let stands = crate::host::host().map(crate::host::Host::stands);
+                    let same = card.zip(stands).is_some_and(|(before, now)| now.same(&before));
+                    noted = if same { crate::xefg::card_stands() } else { crate::xefg::stands() };
+                    if same {
+                        the_card_has_stopped();
+                    }
                 }
                 if due(said, after_s()).is_some_and(|due| s >= due) {
                     said += 1;
@@ -312,12 +328,59 @@ pub(crate) fn start() {
                         stacks("still no frame");
                     }
                     if said > 2 {
+                        how_busy();
                         calls_of_the_waiting();
                     }
                 }
             }
         });
     });
+}
+
+/// It will not go on: the log gets its last words while whoever is there can still send them, and the player is asked whether to end
+/// it. (The title ends itself only minutes later, with a fault that says nothing of this.)
+fn the_card_has_stopped() {
+    tracing::error!("the graphics card has stopped: it ended nothing for a quarter of a minute of what it was given");
+    for line in std::iter::once(format!("this PC: {}", crate::thispc::said())).chain(crate::host::card_report()) {
+        tracing::warn!("  stall: {line}");
+    }
+    how_busy();
+    let _ = std::thread::Builder::new().name("larp-last-question".into()).spawn(|| {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            IDYES, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
+        };
+        let safe = larp_core::config::active().one_queue == Some(true);
+        let text = format!(
+            "The picture stands still: the graphics chip has stopped and does not finish its work{}.\n\nClose geneva now? {}\0",
+            if safe { ", although geneva is in safe mode" } else { "" },
+            if crate::thispc::builds_quickly() {
+                "Windows' developer mode is off on this computer, and geneva was only played with it on: the next start asks about it."
+            } else if safe {
+                "Its log says where the chip stood: please send it in."
+            } else {
+                "The next start goes into safe mode, which goes without the parts of its work that can wait for each other."
+            }
+        );
+        let text: Vec<u16> = text.encode_utf16().collect();
+        // SAFETY: two texts that end in 0; no window it belongs to.
+        let answer = unsafe { MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), windows::core::w!("geneva"), MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) };
+        if answer == IDYES {
+            crate::host::fail(format_args!("the graphics card ended nothing more of what it was given"));
+        }
+    });
+}
+
+/// Whether the card is at work or waits, and the memory there is, in a stand that lasts.
+fn how_busy() {
+    let parts = crate::thispc::busy().unwrap_or_else(|| "Windows has no count of it".to_owned());
+    let [_, _, free, left] = crate::thispc::memory();
+    let own = crate::host::host().and_then(|h| h.video_memory()).unwrap_or_default().map(|b| b >> 20);
+    tracing::warn!(
+        "  stall: card: at work for this program in the last second: {parts} (0% in every part: it waits; 100% in one: what it runs does \
+         not end); its memory: {} of {} MB in use; the PC's: {free} MB free, {left} MB left to promise",
+        own[1],
+        own[0]
+    );
 }
 
 /// What reads a thread's calls (`crate::freeze::start` is given it).
@@ -439,6 +502,7 @@ pub(crate) fn say(why: &str) {
     // What waiting queues hold: a title thread may wait for a fence whose
     // signal a queue holds behind a wait (`crate::queue::held_report`).
     let queues = crate::queue::held_report();
+    let card = crate::host::card_report();
     let locks = crate::watch::locks_state();
     let taker = |w: usize| {
         let (t, at) = (TAKER[w][0].load(Relaxed), TAKER[w][1].load(Relaxed));
@@ -464,13 +528,13 @@ pub(crate) fn say(why: &str) {
             std::fs::OpenOptions::new().create(true).append(true).open(std::path::Path::new(&dir).join("stalls.log"))
         {
             let _ = writeln!(file, "{head}");
-            for line in lines.iter().chain(&queues) {
+            for line in lines.iter().chain(&queues).chain(&card) {
                 let _ = writeln!(file, "  {line}");
             }
         }
     }
     tracing::warn!("{head}");
-    for line in lines.iter().chain(&queues) {
+    for line in lines.iter().chain(&queues).chain(&card) {
         tracing::warn!("  stall: {line}");
     }
 }
@@ -478,7 +542,7 @@ pub(crate) fn say(why: &str) {
 #[cfg(test)]
 #[test]
 fn a_stand_that_lasts_is_said_again() {
-    assert_eq!((0..5).map(|said| due(said, 1)).collect::<Vec<_>>(), [Some(1), Some(3), Some(60), Some(200), None]);
+    assert_eq!((0..6).map(|said| due(said, 1)).collect::<Vec<_>>(), [Some(1), Some(3), Some(15), Some(60), Some(200), None]);
     // (Twenty seconds by default: the third is not said with the second.)
-    assert_eq!((0..5).map(|said| due(said, 20)).collect::<Vec<_>>(), [Some(20), Some(60), Some(62), Some(200), None]);
+    assert_eq!((0..6).map(|said| due(said, 20)).collect::<Vec<_>>(), [Some(20), Some(60), Some(62), Some(63), Some(200), None]);
 }

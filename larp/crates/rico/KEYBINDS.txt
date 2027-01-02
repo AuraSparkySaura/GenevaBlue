@@ -23,7 +23,7 @@ KEYS
   Space             Jump | Surface (swimming) | Context action | Block (hold) / dodge (tap) in a fight | Extra lock-on option 3 | Handbrake (vehicle) | Vehicle jump | Bike jump | Deploy parachute | Menus: extra option
   Shift             Run / sprint | Plane: more throttle | Helicopter: nose up | Boost (vehicle) | Pedal faster (bike) | Shop: change currency (hold)
   Ctrl              Crouch / stealth | Plane: less throttle | Helicopter: nose down | Dive (swimming) | Duck (vehicle)
-  Alt               Hold: the panel with the other character
+  Alt               Your partner: hold (or tap, then it stays open) for the panel with the other character
   T                 With Alt held: switch to the character shown
   1 2 3 4           On foot, hold: weapon wheel, starting on the top / upper right / upper left / lower left slot
   Tab               Holster / unholster (tap) | Holster (vehicle) | Weapon wheel (hold) | Weapon wheel: keep open | Quick equip (tap)

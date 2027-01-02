@@ -63,7 +63,12 @@ fn say_flights(flights: &[&Flight], what: &str, noted: usize, error: bool) {
     say!("{what}: {} flights, oldest first (the order they land in): submissions {numbers:?}", flights.len());
     for (i, f) in flights.iter().enumerate() {
         #[cfg(not(feature = "diagnostics"))]
-        let _ = (i, noted);
+        let _ = noted;
+        // A queue runs its flights in order: it stands in its first one, and what comes after it is not begun.
+        if what == "unfinished" && flights[..i].iter().any(|before| before.queue == f.queue) {
+            say!("{what}, submission {} ({} queue, fence {}): {} lists", f.number, crate::queues::name(f.queue), f.fence, f.order.len());
+            continue;
+        }
         for (k, &n) in f.order.iter().enumerate() {
             let Some(list) = f.lists.get(n).map(crate::list::Detached::host) else { continue };
             let pipelines = list.pipelines.lock().unwrap_or_else(|e| e.into_inner()).clone();

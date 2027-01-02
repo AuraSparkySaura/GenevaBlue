@@ -105,6 +105,19 @@ pub(crate) fn true_compute() -> bool {
     })
 }
 
+/// geneva (2 Jan 2027): whether the copies out of upload memory have a queue of their own (`copy_queue`, on unless `0`). Without one
+/// they go to the drawing queue, each group of them a send of its own behind a barrier, and no queue waits for another for them.
+pub(crate) fn copies_apart() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = larp_core::config::active().copy_queue.unwrap_or(true);
+        if !on {
+            tracing::info!("host queues: the copies out of upload memory go to the drawing queue (copy_queue=0)");
+        }
+        on
+    })
+}
+
 /// The kind of host list (`crate::allocators`) a title list of `kind` (`D3D12_COMMAND_LIST_TYPE`)
 /// records into.
 pub(crate) fn list_kind(kind: u32) -> usize {

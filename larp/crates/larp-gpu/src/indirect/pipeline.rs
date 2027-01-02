@@ -165,7 +165,7 @@ pub(crate) const PART_BYTES: u64 = 12;
 /// x limit fits the first record, the second record always has zero groups.
 pub(crate) fn split_commands(limit: Option<u32>, tag: u32) -> u32 {
     match limit {
-        Some(1..=PART) if tag != TRAILS => 1,
+        Some(1..=PART) if !TRAILS.contains(&tag) => 1,
         _ => SPLIT,
     }
 }
@@ -318,7 +318,7 @@ mod bounds_tests {
         }
         for limit in [1, 14_080, 65_535] {
             assert_eq!(super::split_commands(Some(limit), 1), 1);
-            assert_eq!(super::split_commands(Some(limit), super::TRAILS), 2);
+            assert!(super::TRAILS.iter().all(|&tag| super::split_commands(Some(limit), tag) == 2));
         }
     }
 
@@ -445,12 +445,13 @@ pub(crate) fn one_d_groups() -> Option<u32> {
 /// gather to the screen's tiles.
 const GATHER: u32 = 0xcfd8_3392;
 
-/// The first eight digits of `CS_TrailMapBlitBlurCombineFade_indirect` (0f303afc7d91c03a): the map of tracks and
+/// The first eight digits of `CS_TrailMapBlitBlurCombineFade_indirect` (0f303afc7d91c03a) and, since 2 Jan 2027, of
+/// `CS_TrailMapDepthBlurMasked_Indirect` (c214b314ab910fcc), which ran empty four times in 3.4 hours: the map of tracks and
 /// trodden ground, 2,048 by 2,048 in tiles of 8, moved with the player and smoothed. It asks for the tiles in use, and
 /// after a jump (a cut, a load, a fast car) for all of them: 65,536, one more than one dispatch runs. Under the bound of
 /// 32,768 it ran empty then, 16 times and more in the 88 minutes of 24 Dec 2026, and the ground kept the tracks of
 /// the place before. So it is out of that bound and runs in two parts; the clamp's general bounds still hold for it.
-pub(super) const TRAILS: u32 = 0x0f30_3afc;
+pub(super) const TRAILS: [u32; 2] = [0x0f30_3afc, 0xc214_b314];
 
 /// [`ONE_DIM`] where the one-dimensional bound ([`one_d_groups`]) holds for the program `tag`.
 ///
@@ -465,7 +466,7 @@ pub(crate) fn one_dim_of(tag: u32) -> u32 {
 }
 
 fn one_dim(bounded: bool, whole: bool, tag: u32) -> u32 {
-    if bounded && tag != TRAILS && !(whole && tag == GATHER) { ONE_DIM } else { 0 }
+    if bounded && !TRAILS.contains(&tag) && !(whole && tag == GATHER) { ONE_DIM } else { 0 }
 }
 
 #[test]
@@ -474,7 +475,7 @@ fn only_the_gather_s_copy_is_let_out_of_the_bound_and_only_when_asked() {
     assert_eq!(one_dim(true, false, GATHER), ONE_DIM);
     assert_eq!(one_dim(true, true, GATHER ^ 1), ONE_DIM);
     assert_eq!(one_dim(true, true, 0), ONE_DIM);
-    assert_eq!(one_dim(true, false, TRAILS), 0);
+    assert!(TRAILS.iter().all(|&tag| one_dim(true, false, tag) == 0));
     assert_eq!(one_dim(false, true, GATHER ^ 1), 0);
 }
 

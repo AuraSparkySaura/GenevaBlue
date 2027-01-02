@@ -503,10 +503,16 @@ pub(crate) fn key_for_pad_source(code: u32, negative: Option<bool>) -> Option<u3
     if base == 0 {
         return None;
     }
-    source_actions(base, code)
-        .into_iter()
-        .filter(|&(_, a)| action_active(a))
-        .find_map(|(id, _)| key_for_action(base, id, code, negative))
+    let active = source_actions(base, code).into_iter().filter(|&(_, a)| action_active(a)).map(|(id, _)| id).collect();
+    panel_first(active).into_iter().find_map(|id| key_for_action(base, id, code, negative))
+}
+
+/// geneva (2 Jan 2027): the character panel ahead of what else is on its button. A prompt that names d-pad right and no action ("hold ..
+/// to interact with your partner") showed photo mode's key, Home, which does nothing there. The panel's own key (Alt) holds the button
+/// itself, so it is right for whatever the button does while the panel can be opened.
+fn panel_first(mut active: Vec<u32>) -> Vec<u32> {
+    active.sort_by_key(|&id| id != SHOW_SWITCH_CHARACTER);
+    active
 }
 
 pub(crate) fn key_of_action(id: u32, code: u32, negative: Option<bool>) -> Option<u32> {
@@ -6301,6 +6307,13 @@ mod tests {
         for (spec, want) in cases {
             assert_eq!(conditions(spec), want, "{spec}");
         }
+    }
+
+    #[test]
+    fn a_prompt_for_the_partner_shows_the_panel_s_key() {
+        let photo = joaat("INPUT_OPEN_PHOTO_MODE");
+        assert_eq!(panel_first(vec![photo, 7, SHOW_SWITCH_CHARACTER, 3]), [SHOW_SWITCH_CHARACTER, photo, 7, 3]);
+        assert_eq!(panel_first(vec![photo, 7]), [photo, 7], "the rest stays in its order");
     }
 
     #[test]

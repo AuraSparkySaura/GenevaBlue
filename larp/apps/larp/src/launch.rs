@@ -176,6 +176,62 @@ fn look_over(here: &Path, profile: &Profile, stamp: &str) {
     });
 }
 
+/// Asked once where Windows' developer mode is off, and again after a run in which the graphics card stood still.
+const DEVELOPER_MODE: &str = "Windows' developer mode is off on this computer.\n\nWith it on, the graphics driver builds every shader in full \
+     before the game uses it. With it off, it hands out quick versions first and goes on building while you play. geneva has only been played \
+     with it on.\n\nSwitch it on now?\n\nYes: Windows' page for it opens. You can switch it off again any time; while it is on, apps from \
+     outside the Store are easier to install.\nNo: start without it.";
+
+/// Before a start: whether the graphics driver will build every program in full before it is used ([`DEVELOPER_MODE`]). What was saved
+/// while it did not is made once more.
+fn whole_builds(profile: &Profile) -> Result<()> {
+    whole_builds_with(profile, window::developer_mode, window::ask, window::switch_it_on, window::say)
+}
+
+fn whole_builds_with(
+    profile: &Profile,
+    is_on: impl Fn() -> bool,
+    ask: impl Fn(&str) -> bool,
+    switch_it_on: impl Fn(),
+    say: impl Fn(&str),
+) -> Result<()> {
+    let wanted = profile.background_work.as_deref().is_some_and(|v| matches!(v.trim(), "off" | "0"));
+    let Some(cache) = profile.cache_dir.as_ref().filter(|_| wanted) else { return Ok(()) };
+    let (quick, saved) = (larp_core::config::quick_builds(cache), cache.join("pipelines"));
+    if !is_on() {
+        let told = quick.exists();
+        let stood = said_by_the_last_run(profile) == Some(AT_THE_CARD);
+        // (Written before the question: what an earlier version saved was made without it as well.)
+        std::fs::create_dir_all(cache)
+            .and_then(|()| std::fs::write(&quick, "The pipelines in this folder were made with Windows' developer mode off.\r\n"))
+            .with_context(|| format!("writing {}", quick.display()))?;
+        if !told || stood {
+            if ask(DEVELOPER_MODE) {
+                switch_it_on();
+            }
+        }
+        if !is_on() {
+            note("Windows' developer mode is off: the graphics driver builds every program quickly first, and in full while you play".to_owned());
+            return Ok(());
+        }
+    }
+    if !quick.exists() {
+        return Ok(());
+    }
+    let any = saved.join("created-pipelines.bin").is_file();
+    if saved.is_dir() {
+        std::fs::remove_dir_all(&saved).with_context(|| format!("removing {}", saved.display()))?;
+    }
+    std::fs::remove_file(&quick).with_context(|| format!("removing {}", quick.display()))?;
+    // (A stand of the card before this says nothing of the next run.)
+    heard(profile, said_by_the_last_run(profile));
+    if any {
+        note("Windows' developer mode is on now: the pipelines are made once more, in full".to_owned());
+        say("Windows' developer mode is on now, so geneva makes the shaders once more. This start takes as long as the first one, about 10 minutes.");
+    }
+    Ok(())
+}
+
 /// The folders a launcher hands over: it may delete the program's own folder at an update. The cache goes into a
 /// folder of our own there, since other builds may use the same one.
 fn handed_over(profile: &mut Profile, of: impl Fn(&str) -> Option<OsString>) {
@@ -213,7 +269,12 @@ pub fn the_player_s(profile: &mut Profile, before_a_start: bool) -> Result<bool>
     let shows = before_a_start && (choices.ask || window::settings_asked_for());
     if shows {
         let was = choices.clone();
-        match window::settings(&mut choices, true, left_by_the_last_run(profile).map(|l| l.row)) {
+        let left = left_by_the_last_run(profile, &mut choices);
+        let gone = window::settings(&mut choices, true, left.map(|l| (l.key, l.row)));
+        if gone.is_ok() {
+            heard(profile, left);
+        }
+        match gone {
             Ok(go) => {
                 if let Err(e) = keep(&was, &choices, &file) {
                     window::say(&format!("{e:#}\n\nWhat you changed counts for this start only."));
@@ -250,13 +311,17 @@ pub fn prepare_the_window(profile: &mut Profile) -> Result<()> {
 
 /// `geneva settings`: the window by itself, or for a start script that goes on when this ends well.
 pub fn settings(before_a_start: bool) -> Result<()> {
+    if before_a_start {
+        whole_builds(larp_core::config::active())?;
+    }
     let Some((mut choices, Some(file))) = player::ours().clone() else { anyhow::bail!("there are no settings to change") };
     if before_a_start && !choices.ask && !window::settings_asked_for() {
         return Ok(());
     }
     let was = choices.clone();
-    let left = left_by_the_last_run(larp_core::config::active()).map(|l| l.row);
-    let go = window::settings(&mut choices, before_a_start, left)?;
+    let left = left_by_the_last_run(larp_core::config::active(), &mut choices);
+    let go = window::settings(&mut choices, before_a_start, left.map(|l| (l.key, l.row)))?;
+    heard(larp_core::config::active(), left);
     keep(&was, &choices, &file)?;
     if before_a_start && !go {
         std::process::exit(3);
@@ -299,6 +364,9 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
         );
         return Err(Told("not started: geneva is running already").into());
     }
+    if first {
+        whole_builds(profile)?;
+    }
     let shown = the_player_s(profile, first)?;
     let between = profile.frame_generator.as_deref() == Some("xess");
     let mut needed = NEEDED.iter().chain(NEEDED_BETWEEN.iter().filter(|_| between));
@@ -327,11 +395,10 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
             return Err(Told("not started: too little free memory").into());
         }
         // (The settings window said it itself.)
-        if !shown
-            && after_an_unfinished_setup(profile, window::ask)
-            && let Err(e) = player::change(|c| c.pick_named("frame_generation", "Off"))
-        {
-            note(format!("that is not kept for the next start: {e}"));
+        if !shown && let Some((key, name)) = after_the_last_run(profile, window::ask)? {
+            if let Err(e) = player::change(|c| c.pick_named(key, name)) {
+                note(format!("that is not kept for the next start: {e}"));
+            }
         }
     }
     let stamp = window::stamp();
@@ -354,17 +421,23 @@ pub fn prepare(profile: &mut Profile, switches: usize) -> Result<()> {
     window::keep_a_log(&out.join("play.log"))
 }
 
-/// What the player is told and asked after a run that went wrong at Intel's frame generation.
+/// What the player is told and asked after a run that went wrong at Intel's frame generation, or in which the card stood still.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Left {
-    /// In the settings' window, at its row.
+    /// The row of the settings it is about.
+    key: &'static str,
+    /// In the settings' window, at that row.
     row: &'static str,
     /// Where that window does not come.
     question: &'static str,
 }
 
+/// The row of the pictures between the drawn ones.
+const BETWEEN: &str = "frame_generation";
+
 /// It ended while that was being set up: it was closed, or stopped there.
 const IN_THE_SETUP: Left = Left {
+    key: BETWEEN,
     row: "The last start ended while this was still being set up. Leave it on to try again, or choose Off.",
     question: "The last start ended while Intel's frame generation was still being set up.\n\nThat happens once on a PC and takes from half a \
          minute to a few minutes. The window shows how long it has been at it.\n\nTry again?\n\nYes: set it up. After 3 minutes the game starts \
@@ -372,28 +445,87 @@ const IN_THE_SETUP: Left = Left {
 };
 /// It stood still for good when that made its first pictures (`larp_gpu::xefg`).
 const AT_ITS_FIRST_PICTURES: Left = Left {
+    key: BETWEEN,
     row: "The last start stood still when this made its first pictures. Choose Off to go without it, or leave it on to try again.",
     question: "The last start stood still when Intel's frame generation made its first pictures.\n\nTry it again?\n\nYes: start with it.\nNo: \
          leave frame generation out. To have it back, hold Shift while geneva starts: that opens its settings.",
 };
 
-/// What the run before this one left behind of that, if anything.
-fn left_by_the_last_run(profile: &Profile) -> Option<Left> {
-    let said = std::fs::read(larp_core::config::unfinished_setup(profile.cache_dir.as_deref()?)).ok()?;
-    Some(if said.starts_with(larp_core::config::STOOD_STILL.as_bytes()) { AT_ITS_FIRST_PICTURES } else { IN_THE_SETUP })
+/// The card ended nothing more of what it was given (`larp_gpu::stall`).
+const AT_THE_CARD: Left = Left {
+    key: player::SAFE_MODE,
+    row: "The last start stood still: the graphics chip did not finish its work. So this is on now.",
+    question: "The last start stood still: the graphics chip did not finish its work.\n\nStart in safe mode?\n\nYes: the chip gets all its \
+         work in a single row, for the next starts too. Slower.\nNo: as before. To change it later, hold Shift while geneva starts: that \
+         opens its settings.",
+};
+/// The same in safe mode.
+const AT_THE_CARD_IN_SAFE_MODE: Left = Left {
+    row: "The last start stood still although this was on. Its log says where the chip stood: please send it in.",
+    ..AT_THE_CARD
+};
+
+/// What a window may say at its rows, for the test of its room.
+#[cfg(test)]
+pub fn troubles() -> impl Iterator<Item = (&'static str, &'static str)> {
+    [IN_THE_SETUP, AT_ITS_FIRST_PICTURES, AT_THE_CARD, AT_THE_CARD_IN_SAFE_MODE].into_iter().map(|l| (l.key, l.row))
 }
 
-/// After such a run the player says whether to set it up again, where no window with the settings comes. Whether it is left out now.
-fn after_an_unfinished_setup(profile: &mut Profile, ask: impl Fn(&str) -> bool) -> bool {
-    let wants = profile.frame_generator.as_deref().is_some_and(|g| matches!(g, "xess" | "3"));
-    let Some(left) = left_by_the_last_run(profile).filter(|_| wants) else { return false };
-    let again = ask(left.question);
-    if !again {
-        note("without Intel's frame generation: it went wrong last time, and it was not wanted again".to_owned());
-        profile.frame_generator = None;
-        profile.frame_generation = None;
+/// What the run before this one wrote down of that, if anything.
+fn said_by_the_last_run(profile: &Profile) -> Option<Left> {
+    let said = std::fs::read(larp_core::config::unfinished_setup(profile.cache_dir.as_deref()?)).ok()?;
+    let is = |what: &str| said.starts_with(what.as_bytes());
+    Some(match () {
+        () if is(larp_core::config::CARD_STOOD) => AT_THE_CARD,
+        () if is(larp_core::config::STOOD_STILL) => AT_ITS_FIRST_PICTURES,
+        () => IN_THE_SETUP,
+    })
+}
+
+/// The same for the settings' window; safe mode is switched on in `choices` where the card stood still.
+fn left_by_the_last_run(profile: &Profile, choices: &mut Choices) -> Option<Left> {
+    let left = said_by_the_last_run(profile)?;
+    if left != AT_THE_CARD {
+        return Some(left);
     }
-    !again
+    if choices.is_at(player::SAFE_MODE, "On") {
+        return Some(AT_THE_CARD_IN_SAFE_MODE);
+    }
+    choices.pick_named(player::SAFE_MODE, "On");
+    Some(left)
+}
+
+/// A stand of the card was told of: it is written down anew when there is another.
+fn heard(profile: &Profile, left: Option<Left>) {
+    if left.is_some_and(|l| l.key == player::SAFE_MODE)
+        && let Some(cache) = &profile.cache_dir
+    {
+        let _ = std::fs::remove_file(larp_core::config::unfinished_setup(cache));
+    }
+}
+
+/// After such a run the player says how to go on, where no window with the settings comes. The row and its choice that count from now on.
+fn after_the_last_run(profile: &mut Profile, ask: impl Fn(&str) -> bool) -> Result<Option<(&'static str, &'static str)>> {
+    let Some(left) = said_by_the_last_run(profile) else { return Ok(None) };
+    if left == AT_THE_CARD {
+        heard(profile, Some(left));
+        let mut choices = Choices::of(profile);
+        if choices.is_at(player::SAFE_MODE, "On") || !ask(left.question) {
+            return Ok(None);
+        }
+        note("in safe mode: the graphics card stood still last time".to_owned());
+        choices.pick_named(player::SAFE_MODE, "On");
+        choices.apply(profile)?;
+        return Ok(Some((player::SAFE_MODE, "On")));
+    }
+    let wants = profile.frame_generator.as_deref().is_some_and(|g| matches!(g, "xess" | "3"));
+    if !wants || ask(left.question) {
+        return Ok(None);
+    }
+    note("without Intel's frame generation: it went wrong last time, and it was not wanted again".to_owned());
+    profile.frame_generator = None;
+    profile.frame_generation = None;
+    Ok(Some((BETWEEN, "Off")))
 }
 
 /// The title's program is not the one this version was made for: whether to go on.
@@ -431,7 +563,7 @@ mod window {
         message(text, MB_OK);
     }
 
-    pub fn settings(choices: &mut super::Choices, before_a_start: bool, left: Option<&'static str>) -> anyhow::Result<bool> {
+    pub fn settings(choices: &mut super::Choices, before_a_start: bool, left: Option<crate::panel::Trouble>) -> anyhow::Result<bool> {
         use crate::panel::{For, show};
         show(choices, if before_a_start { For::AStart } else { For::Itself }, left)
     }
@@ -440,6 +572,38 @@ mod window {
 
     pub fn ask(text: &str) -> bool {
         message(text, MB_YESNO) == IDYES
+    }
+
+    /// Whether Windows' developer mode is on, by the switch in its settings or by who looks after the computer.
+    pub fn developer_mode() -> bool {
+        use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
+        [r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock", r"SOFTWARE\Policies\Microsoft\Windows\Appx"].iter().any(|key| {
+            let (key, name) = (wide(key), wide("AllowDevelopmentWithoutDevLicense"));
+            let (mut value, mut bytes) = (0u32, size_of::<u32>() as u32);
+            // SAFETY: two texts that end in 0, and a number with its size.
+            let status = unsafe {
+                RegGetValueW(
+                    HKEY_LOCAL_MACHINE,
+                    key.as_ptr(),
+                    name.as_ptr(),
+                    RRF_RT_REG_DWORD,
+                    std::ptr::null_mut(),
+                    (&raw mut value).cast(),
+                    &mut bytes,
+                )
+            };
+            status == 0 && value != 0
+        })
+    }
+
+    /// Opens Windows' page with that switch, and waits until the player is back.
+    pub fn switch_it_on() {
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let (open, page) = (wide("open"), wide("ms-settings:developers"));
+        let none = std::ptr::null();
+        // SAFETY: two texts that end in 0; no window it belongs to.
+        unsafe { ShellExecuteW(std::ptr::null_mut(), open.as_ptr(), page.as_ptr(), none, none, SW_SHOWNORMAL) };
+        say("Switch Developer Mode on in the window that has opened and say yes to Windows' question.\n\nThen press OK here.");
     }
 
     pub fn choose_title(name: &str) -> Option<PathBuf> {
@@ -542,6 +706,10 @@ mod window {
     pub fn ask(_: &str) -> bool {
         true
     }
+    pub fn developer_mode() -> bool {
+        true
+    }
+    pub fn switch_it_on() {}
     pub fn choose_title(_: &str) -> Option<PathBuf> {
         None
     }
@@ -573,6 +741,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_was_saved_without_developer_mode_is_made_once_more_with_it() {
+        use std::cell::Cell;
+        let dir = std::env::temp_dir().join(format!("geneva-builds-{}", std::process::id()));
+        let (saved, quick) = (dir.join("pipelines").join("created-pipelines.bin"), larp_core::config::quick_builds(&dir));
+        let save = || {
+            std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
+            std::fs::write(&saved, "").unwrap();
+        };
+        let profile = Profile { cache_dir: Some(dir.clone()), background_work: Some("off".into()), ..Default::default() };
+        let (on, asked, said) = (Cell::new(true), Cell::new(0), Cell::new(0));
+        let start = |yes: bool| {
+            (asked.set(0), said.set(0));
+            let ask = |_: &str| {
+                asked.set(asked.get() + 1);
+                yes
+            };
+            whole_builds_with(&profile, || on.get(), ask, || on.set(true), |_| said.set(said.get() + 1)).unwrap();
+            (asked.get(), said.get(), saved.exists(), quick.exists())
+        };
+        // On: nothing is asked and nothing touched.
+        save();
+        assert_eq!(start(false), (0, 0, true, false));
+        // Off: asked once, and kept in mind.
+        on.set(false);
+        assert_eq!(start(false), (1, 0, true, true));
+        assert_eq!(start(false), (0, 0, true, true));
+        // Switched on by the player since.
+        on.set(true);
+        assert_eq!(start(false), (0, 1, false, false));
+        assert_eq!(start(false), (0, 0, false, false));
+        // Switched on at the question: what an earlier version saved goes as well; where nothing is saved, nothing is said.
+        on.set(false);
+        save();
+        assert_eq!(start(true), (1, 1, false, false));
+        on.set(false);
+        assert_eq!(start(true), (1, 0, false, false));
+        // After a stand of the card it is asked again, and the stand does not count for the run after it was switched on.
+        on.set(false);
+        assert_eq!(start(false).0, 1);
+        let left = larp_core::config::unfinished_setup(&dir);
+        std::fs::write(&left, larp_core::config::CARD_STOOD).unwrap();
+        assert_eq!((start(false).0, left.exists()), (1, true));
+        assert_eq!((start(true).0, left.exists()), (1, false));
+        // Without the setting the driver builds as it likes.
+        on.set(false);
+        let free = Profile { cache_dir: Some(dir.clone()), ..Default::default() };
+        whole_builds_with(&free, || on.get(), |_| panic!("asked"), || {}, |_| {}).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_set_up_that_did_not_end_is_asked_about_and_nothing_else_is() {
         let dir = std::env::temp_dir().join(format!("geneva-setup-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -583,16 +802,31 @@ mod tests {
             ..Default::default()
         };
         let mut profile = fresh();
-        assert!(!after_an_unfinished_setup(&mut profile, |_| panic!("asked, and nothing was left")));
+        assert_eq!(after_the_last_run(&mut profile, |_| panic!("asked, and nothing was left")).unwrap(), None);
         let left = larp_core::config::unfinished_setup(&dir);
         std::fs::write(&left, "").unwrap();
-        assert!(!after_an_unfinished_setup(&mut profile, |q| q == IN_THE_SETUP.question));
+        assert_eq!(after_the_last_run(&mut profile, |q| q == IN_THE_SETUP.question).unwrap(), None);
         assert_eq!(profile.frame_generator.as_deref(), Some("xess"));
         std::fs::write(&left, format!("{}\r\n", larp_core::config::STOOD_STILL)).unwrap();
-        assert_eq!(left_by_the_last_run(&profile), Some(AT_ITS_FIRST_PICTURES));
-        assert!(after_an_unfinished_setup(&mut profile, |q| q != AT_ITS_FIRST_PICTURES.question));
+        assert_eq!(said_by_the_last_run(&profile), Some(AT_ITS_FIRST_PICTURES));
+        assert_eq!(after_the_last_run(&mut profile, |q| q != AT_ITS_FIRST_PICTURES.question).unwrap(), Some((BETWEEN, "Off")));
         assert!(profile.frame_generator.is_none() && profile.frame_generation.is_none());
-        assert!(!after_an_unfinished_setup(&mut profile, |_| panic!("asked, and frame generation is not wanted")));
+        assert_eq!(after_the_last_run(&mut profile, |_| panic!("asked, and frame generation is not wanted")).unwrap(), None);
+        // The card stood still: safe mode, by itself in the window and with a yes without one; told apart where it was on already.
+        let stood = || std::fs::write(&left, format!("{}\r\n", larp_core::config::CARD_STOOD)).unwrap();
+        stood();
+        let (mut profile, mut choices) = (fresh(), Choices::of(&fresh()));
+        assert_eq!(left_by_the_last_run(&profile, &mut choices), Some(AT_THE_CARD));
+        assert_eq!(choices.says(), ["safe_mode = On"]);
+        assert_eq!(left_by_the_last_run(&profile, &mut choices), Some(AT_THE_CARD_IN_SAFE_MODE));
+        assert_eq!(after_the_last_run(&mut profile, |_| false).unwrap(), None);
+        assert!(!left.exists() && said_by_the_last_run(&profile).is_none());
+        stood();
+        assert_eq!(after_the_last_run(&mut profile, |q| q == AT_THE_CARD.question).unwrap(), Some((player::SAFE_MODE, "On")));
+        assert_eq!((profile.one_queue, profile.copy_queue, profile.rt_whole), (Some(true), Some(false), Some(true)));
+        stood();
+        assert_eq!(after_the_last_run(&mut profile, |_| panic!("asked, and it is on")).unwrap(), None);
+        stood();
         std::fs::remove_file(left).unwrap();
         std::fs::remove_dir(dir).unwrap();
     }

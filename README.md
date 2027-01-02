@@ -12,8 +12,8 @@ The title's own processor code runs as it is. geneva stands in for the console's
 | Picture | 960x544 drawn, enlarged to the window by Intel XeSS. No ray tracing |
 | Speed with frame generation 2x, as it starts (2.3 hours in the world, 1.0.1) | in the middle 15 pictures drawn and 31 shown a second; slowest 1%: 12 drawn, 24 shown |
 | Speed without it (5 h 46 min, one build earlier) | in the middle 19 a second; slowest 1%: 14 |
-| This version | passed its tests, not played yet. 1.0.2 was played for 4 hours 20 minutes in one go here without a fault |
-| Other PCs | on one the version before this stood still for good at the first scene of the world ([known faults](#known-faults)). Other cards: see [Another weak PC](#another-weak-pc) |
+| This version | passed its tests, not played yet. 1.0.3 was played for 4 hours 7 minutes in one go here without a crash, drawn at 1280x720: in the middle 13 pictures drawn and 26 shown a second |
+| Other PCs | on one it stood still for good at the first scene of the world, with every version so far; the developer mode this one asks for and its safe mode are meant for that ([known faults](#known-faults)). Other cards: see [Another weak PC](#another-weak-pc) |
 | Aim, not reached | 30 drawn pictures a second with the look as it is, the slowest 1% at 20 or more |
 
 To play: [what you need](#what-you-need), [get started](#get-started), [if something goes wrong](#if-something-goes-wrong), [keys](#keys), [known faults](#known-faults). To learn from it: [what was done, and why](#what-was-done-and-why), [what is right only on this laptop](#what-is-right-only-on-this-laptop), [another weak PC](#another-weak-pc).
@@ -25,6 +25,7 @@ To play: [what you need](#what-you-need), [get started](#get-started), [if somet
 - 32 GB of memory, 18 GB of it free at the start (22 are better: close the browser). With less `play.cmd` stops and says so; see [Another weak PC](#another-weak-pc).
 - An SSD with about 20 GB free for geneva, the charger plugged in, Windows' best performance mode.
 - [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist), 14.40 or newer.
+- Windows' developer mode switched on: press Windows key + R, type `ms-settings:developers`, and switch Developer Mode on. geneva asks about it at the first start. With it the graphics driver builds every shader in full before the title uses it. Without it Windows refuses that: the driver hands out quick versions first and builds the full ones while you play. geneva has only been played with it on. While it is on, apps from outside the Store are easier to install; you can switch it off again any time.
 
 ## Get started
 
@@ -46,10 +47,10 @@ When the title closes, `play.cmd` packs a report (`report-<date>.zip`): the log,
 | The window stays black and says that it sets up Intel's frame generation | Let it work: about 30 seconds here with the charger in and 100 on battery, longer on some computers, and only once for each graphics driver. After 3 minutes the title starts without it, and the next start asks whether to try again. To do without it for good set Frame generation to Off in the settings window |
 | It closes while it makes shaders | Start it again: it goes on where it was. If memory ran out, set `pipeline_workers = 2` |
 | A launcher says that a DLL or the Visual C++ runtime is missing (0xC0000135), and it is installed | Look at the last line of its details. If it names `game_scarlett_master.exe`, the launcher starts the title itself in place of geneva: set the executable to `app\geneva.exe` ([With a launcher](#with-a-launcher)) |
-| "device removed" or 0x887A0006: Windows took the card away | One change at a time: put `#` before `checks_off` in `lists\live.txt`, then `list_cut = 128`, then `compute_queue = 0` |
+| "device removed" or 0x887A0006: Windows took the card away | Is Windows' developer mode on ([What you need](#what-you-need))? Then one change at a time: put `#` before `checks_off` in `lists\live.txt`, then `list_cut = 128`, then `compute_queue = 0` |
 | The launcher's window goes down to the taskbar when the title appears | geneva does that: a launcher that stays open behind the title goes on drawing, and here that cost 5 to 9 ms a picture. `minimise_launcher = 0` leaves it where it is |
 | The picture lags or tears in fast turns | That is frame generation. F4 switches it off |
-| The picture stands still for good | Wait half a minute, then end geneva in the Task Manager. Look whether your graphics driver is as new as the one named at the top. If Intel's frame generation had only just begun, the settings window says so at the next start: choose Off there. Please send us the report and the small file `stalls.log` from the folder `data` (with ViceLauncher `app\data`): it says who waited for whom |
+| The picture stands still for good | Wait half a minute. If the graphics chip has stopped, geneva says so and asks whether to close it. If Windows' developer mode is off, switch it on first: the next start asks about it. If it was on, the next start goes into safe mode: the chip then gets all its work in a single row, so that no part of it waits for another (slower; the last row of the settings window). If no window comes, end geneva in the Task Manager. Look whether your graphics driver is as new as the one named at the top. If Intel's frame generation had only just begun, the settings window says so at the next start: choose Off there. Please send us the report and the small file `stalls.log` from the folder `data` (with ViceLauncher `app\data`): it says who waited for whom |
 | You want to begin from nothing | Delete the folder `cache`. Your saves are in the folder `data` |
 | You want it gone | Delete geneva's folder (your saves are in it, in `data`). Only Intel's driver keeps a cache file of its own, as for every program |
 
@@ -188,6 +189,7 @@ These were chosen by measuring this one computer. They may be useless or wrong o
 | `card_budget`, `card_cushion_mb`, `whole_blocks`, `kept_textures`, `free_memory_wanted` | Sized for 32 GB shared between processor and graphics |
 | `cores = wide` | For 16 processors of three kinds |
 | `screen_hz = 120` | The laptop's screen |
+| Windows' developer mode is on here | Without it the driver builds every shader twice, a quick version first ([What you need](#what-you-need)). Before it was switched on, on 10 December, this laptop lost the card about once in 2,000 pictures; the first run with it lasted 5,800. Much else has changed since, so how much of that it was is not known |
 | Windows waits 10 seconds for the card here (`TdrDelay = 10`, `TdrDdiDelay = 20` in the registry), not 2 as on other PCs | Set long ago, while the card still hung in tests. Whether 2 seconds are enough has not been tried yet. If yours loses the card while it loads, tell us: `computer.txt` in the report says what is set |
 | Two particle programs left out (`lists/asleep.txt`) | This driver's compiler never finished them |
 
@@ -235,7 +237,7 @@ Leave about 4 GB of memory free: at 1 to 2 GB free pictures took 65 ms and more 
 - Shade is flatter than on the console, as no rays are traced.
 - Short freezes when many textures come in at once.
 - The laptop froze once after 2.5 hours; the cause is not known. It did not come back in three later runs of up to 5 h 46 min.
-- On one other PC the version before this one stood still for good at the first scene of the world. The cause is not proven. This version moves what Intel's frame generation did at that moment into its set up, takes out places where one part of geneva could wait for another for ever, and asks at the next start whether to go without frame generation if it happens there again.
+- On one other PC geneva stood still for good at the first scene of the world, in every version so far and with frame generation off as well. Its graphics chip got the work for that scene and did not finish it. The cause is not proven. This version asks for Windows' developer mode, which is on here and may not have been there. It also has a safe mode, which takes out the places where one part of the chip's work waits for another, goes into it by itself after such a stop, and writes down what the chip waited for.
 
 ## Keys
 
@@ -248,6 +250,7 @@ An Xbox pad works too, and the prompts follow whichever you used last. [All keys
 | E, R, F | get in and use; take and reload; hit |
 | Tab | weapon wheel (hold), holster (tap) |
 | M, B, P | map, phone, pause |
+| Alt | your partner: hold, or tap to keep the panel open |
 | In a plane | W nose up, S nose down, A and D roll, Shift and Ctrl more and less throttle |
 | In a helicopter | W climbs, S goes down, Ctrl nose down (forward), Shift nose up, Z and C turn |
 

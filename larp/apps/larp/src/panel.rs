@@ -26,9 +26,11 @@ pub enum For {
     Itself,
 }
 
-/// Shows the window until it is left; `true`: by its button. What was changed is in `choices` either way. `trouble`: what
-/// the last start had with Intel's frame generation, for its row.
-pub fn show(choices: &mut Choices, what_for: For, trouble: Option<&'static str>) -> Result<bool> {
+/// What went wrong at the last start: the row it is about, and the words for it.
+pub type Trouble = (&'static str, &'static str);
+
+/// Shows the window until it is left; `true`: by its button. What was changed is in `choices` either way.
+pub fn show(choices: &mut Choices, what_for: For, trouble: Option<Trouble>) -> Result<bool> {
     let panel = Panel::new(choices.clone(), what_for, trouble);
     let window = std::thread::Builder::new().name("geneva-settings".into()).spawn(move || run(panel))?;
     let (chosen, by_the_button) = window.join().map_err(|_| anyhow::anyhow!("the settings window stopped"))??;
@@ -48,9 +50,9 @@ const EDGE: f32 = 28.0;
 /// Where the right part begins, which says what the row is about.
 const SIDE: f32 = 612.0;
 const TOP: f32 = 6.0;
-const HEAD: f32 = 30.0;
-const ROW: f32 = 28.0;
-const FOOT: f32 = 66.0;
+const HEAD: f32 = 28.0;
+const ROW: f32 = 27.0;
+const FOOT: f32 = 64.0;
 /// The box of a row's value, from its left to its right arrow.
 const VALUE: [f32; 2] = [330.0, SIDE - 24.0];
 
@@ -154,13 +156,10 @@ fn spot(at: [f32; 2]) -> Option<Spot> {
     [(ask_area(), Spot::Ask), (back_area(), Spot::Back), (go_area(), Spot::Go)].into_iter().find(|(area, _)| area.has(at)).map(|(_, s)| s)
 }
 
-/// The row of the pictures between the drawn ones.
-const BETWEEN: &str = "frame_generation";
-
 struct Panel {
     choices: Choices,
     what_for: For,
-    trouble: Option<&'static str>,
+    trouble: Option<Trouble>,
     /// What the keys stand on, and what the right part tells of.
     at: Spot,
     /// Where the mouse button went down.
@@ -171,8 +170,8 @@ struct Panel {
 }
 
 impl Panel {
-    fn new(choices: Choices, what_for: For, trouble: Option<&'static str>) -> Panel {
-        let at = Spot::Row(if trouble.is_some() { player::number(BETWEEN).unwrap_or(0) } else { 0 });
+    fn new(choices: Choices, what_for: For, trouble: Option<Trouble>) -> Panel {
+        let at = Spot::Row(trouble.and_then(|(key, _)| player::number(key)).unwrap_or(0));
         Panel { choices, what_for, trouble, at, held: None, mouse: None, left: None }
     }
 
@@ -230,7 +229,7 @@ impl Panel {
             Spot::Row(n) | Spot::Less(n) | Spot::More(n) => {
                 let row = player::row(n);
                 let mut lines = vec![(row.about.to_owned(), Ink::Plain)];
-                if let Some(said) = self.trouble.filter(|_| row.key == BETWEEN && self.choices.name(n) != "Off") {
+                if let Some((_, said)) = self.trouble.filter(|&(key, _)| row.key == key && self.choices.name(n) != "Off") {
                     lines.push((said.to_owned(), Ink::Note));
                 }
                 if let Some(choice) = self.choices.now(n).map(|c| &row.choices[c]).filter(|c| !c.note.is_empty()) {
@@ -374,14 +373,14 @@ impl Panel {
         on.write("\u{2039}", line, Font::Arrow, arrow(ends(0)), DT_LEFT | ONE_LINE);
         on.write("\u{203A}", line, Font::Arrow, arrow(ends(last)), DT_RIGHT | ONE_LINE);
         let colour = if self.choices.is_changed(n) { LIGHT } else if here { HEADING } else { TEXT };
-        on.write(self.choices.name(n), Area::new(VALUE[0] + 20.0, top, VALUE[1] - 20.0, top + ROW - 5.0), Font::Row, colour, DT_CENTER | ONE_LINE);
+        on.write(self.choices.name(n), Area::new(VALUE[0] + 20.0, top, VALUE[1] - 20.0, top + ROW - 7.0), Font::Row, colour, DT_CENTER | ONE_LINE);
         // Which one of how many it is.
         let (many, between) = (row.choices.len() as f32, 3.0);
         let one = (110.0 - between * (many - 1.0)) / many;
         let from = (VALUE[0] + VALUE[1]) / 2.0 - 55.0;
         for i in 0..row.choices.len() {
             let left = from + i as f32 * (one + between);
-            on.fill(Area::new(left, top + ROW - 7.0, left + one, top + ROW - 5.0), if now == Some(i) { colour } else { FRAME });
+            on.fill(Area::new(left, top + ROW - 6.0, left + one, top + ROW - 4.0), if now == Some(i) { colour } else { FRAME });
         }
     }
 
@@ -682,8 +681,6 @@ mod tests {
     #[test]
     fn what_the_right_part_says_has_room() {
         let mut p = panel(For::AStart);
-        // (As long as the longer of the two that `crate::launch` has.)
-        p.trouble = Some("The last start stood still when this made its first pictures. Choose Off to go without it, or leave it on to try again.");
         // SAFETY: a context of this thread's, let go after the canvas.
         unsafe {
             let dc = CreateCompatibleDC(null_mut());
@@ -692,8 +689,10 @@ mod tests {
                 for (n, row) in player::rows().enumerate() {
                     let label = [Font::Row, Font::Row].map(|f| on.width(row.label, f))[0];
                     assert!(label < VALUE[0] - EDGE - 6.0, "{}: {label}", row.label);
-                    for (i, choice) in row.choices.iter().enumerate() {
+                    let said = crate::launch::troubles().filter(|t| t.0 == row.key).map(Some);
+                    for (trouble, (i, choice)) in said.chain([None]).flat_map(|t| row.choices.iter().enumerate().map(move |c| (t, c))) {
                         assert!(on.width(choice.name, Font::Row) < VALUE[1] - VALUE[0] - 44.0, "{}", choice.name);
+                        p.trouble = trouble;
                         p.at = Spot::Row(n);
                         p.choices.pick(n, i);
                         let end = p.side_ends(&on);

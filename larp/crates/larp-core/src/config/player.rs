@@ -275,7 +275,7 @@ pub static GROUPS: [Group; 4] = [
         ],
     },
     Group {
-        name: "While you play",
+        name: "Other",
         rows: &[
             Row {
                 key: "mouse_speed",
@@ -297,9 +297,26 @@ pub static GROUPS: [Group; 4] = [
                         play.",
                 choices: &[c("Off", &[("perf_overlay", "")], ""), c("On", &[("perf_overlay", "1")], "")],
             },
+            Row {
+                key: SAFE_MODE,
+                label: "Safe mode",
+                about: "For a computer on which the picture stops for good, mostly at the first scene. The graphics chip then gets all its \
+                        work in a single row, so that no part of it waits for another. Slower.",
+                choices: &[
+                    c("Off", &[("one_queue", ""), ("copy_queue", ""), ("rt_whole", ""), ("list_marks", "0")], ""),
+                    c(
+                        "On",
+                        &[("one_queue", "1"), ("copy_queue", "0"), ("rt_whole", "1"), ("list_marks", "1")],
+                        "The log then also says how far the chip came.",
+                    ),
+                ],
+            },
         ],
     },
 ];
+
+/// The row that a start after a stand of the graphics card switches on (`apps/larp` `launch.rs`).
+pub const SAFE_MODE: &str = "safe_mode";
 
 const FAR_VIEW: (&str, &str) = ("far_view", "2:12,15:100,40:250,300:600,15:60");
 const FAR_WHOLE: (&str, &str) = ("far_whole", "4:48,300:8000,1500:6000,1000000:1000000,1000000:1000000");
@@ -417,6 +434,11 @@ impl Choices {
         {
             self.pick(n, choice);
         }
+    }
+
+    /// Whether the row `key` stands at the choice called `name`.
+    pub fn is_at(&self, key: &str, name: &str) -> bool {
+        number(key).is_some_and(|n| self.name(n) == name)
     }
 
     pub fn pick(&mut self, row: usize, choice: usize) {
@@ -541,6 +563,7 @@ mod tests {
             ("gleam", "Soft"),
             ("mouse_speed", "1"),
             ("numbers", "Off"),
+            ("safe_mode", "Off"),
         ];
         assert_eq!(names, usual);
         assert!(!choices.changed() && choices.says().is_empty());

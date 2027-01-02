@@ -3262,10 +3262,66 @@ pub fn clock_step(blake3_hex: &str, base: usize) {
             Err(e) => tracing::warn!("hook: the clock's largest step at title+{rva:#x} not patched: {e}; it stays 66.7 ms"),
         }
     }
+    boats_at_anchor(base);
 }
+
+/// geneva (2 Jan 2027): boats at anchor stay on the water at the longer steps of [`clock_step`].
+///
+/// The title does not simulate a boat at anchor that is more than some metres away from the player. It lays it onto the water (RVA
+/// 0xFD92E0, which calls 0x85A420), near by at every frame and from 100 m on at every fifth, and each time moves height, tilt and heading
+/// by a share of the way to where the water has them: 5 * the step in seconds * those frames. Nothing holds that share at 1. With the
+/// title's own cap it is 1.67 at most, and what it goes too far by dies out. From 80 ms on (2.0) it grows instead: 1.35 times as much at
+/// each turn at 94 ms, so that three centimetres are ten metres after nine seconds. A marina's boats stood upright in the air.
+/// The title's other calls of that function pass 1, straight onto the water, and here the share is held at it. These are the 69 bytes
+/// that set the call's arguments, written shorter, with a `vminss` against the image's 1.0 in the room that leaves.
+fn boats_at_anchor(base: usize) {
+    // SAFETY: a build we have hooks for, mapped at `base` (the caller asked): four bytes of its read-only data.
+    let one = unsafe { std::ptr::read_unaligned((base + BOATS_ONE) as *const f32) };
+    if one != 1.0 {
+        tracing::warn!("hook: boats at anchor left as they are: title+{BOATS_ONE:#x} holds {one}, not 1");
+        return;
+    }
+    // SAFETY: as above; the patch compares all the bytes first and writes as many; no jump leads into them, and no title code runs yet.
+    match unsafe { larp_loader::patch(base + BOATS_RVA, &BOATS_OLD, &BOATS_NEW) } {
+        Ok(()) => tracing::warn!("hook: boats at anchor at title+{BOATS_RVA:#x}: laid onto the water and never past it (clock_step_ms)"),
+        Err(e) => tracing::warn!("hook: boats at anchor at title+{BOATS_RVA:#x} not patched: {e}; far ones may jump out of the water at long frames"),
+    }
+}
+
+const BOATS_RVA: usize = 0xFD_95B5;
+/// 1.0, in the image's read-only data.
+const BOATS_ONE: usize = 0x5FC_6ED8;
+#[rustfmt::skip]
+const BOATS_OLD: [u8; 69] = [
+    0x8B, 0x46, 0x78, 0xC5, 0xFA, 0x10, 0x5C, 0x24, 0x4C, 0x48, 0x8B, 0x56, 0x40, 0x48, 0x8D, 0x7C, 0x24, 0x70, 0x49, 0x89, 0xF0, 0xC5, 0xFA,
+    0x11, 0x44, 0x24, 0x28, 0xC5, 0xFA, 0x11, 0x74, 0x24, 0x20, 0x48, 0x89, 0xF9, 0xC4, 0xE1, 0xDA, 0x2A, 0xC8, 0xC5, 0xF2, 0x59, 0x0D, 0x66,
+    0x59, 0xBE, 0x09, 0xC5, 0xF2, 0x59, 0x15, 0xD6, 0x0C, 0x18, 0x05, 0xC5, 0xFA, 0x11, 0x4C, 0x24, 0x30, 0xC5, 0xFA, 0x11, 0x54, 0x24, 0x38,
+];
+#[rustfmt::skip]
+const BOATS_NEW: [u8; 69] = [
+    0x48, 0x8B, 0x56, 0x40, 0x48, 0x8D, 0x7C, 0x24, 0x70, 0xC5, 0xFA, 0x10, 0x5F, 0xDC, 0x49, 0x89, 0xF0, 0xC5, 0xFA, 0x11, 0x47, 0xB8, 0xC5,
+    0xFA, 0x11, 0x77, 0xB0, 0x48, 0x89, 0xF9, 0xC5, 0xDA, 0x2A, 0x4E, 0x78, 0xC5, 0xF2, 0x59, 0x0D, 0x6C, 0x59, 0xBE, 0x09, 0xC5, 0xF2, 0x59,
+    0x15, 0xDC, 0x0C, 0x18, 0x05, 0xC5, 0xEA, 0x5D, 0x15, 0xE8, 0xD8, 0xFE, 0x04, 0xC5, 0xFA, 0x11, 0x4F, 0xC0, 0xC5, 0xFA, 0x11, 0x57, 0xC8,
+];
 
 #[cfg(test)]
 mod clock_step_tests {
+    /// What the loads at these places of `bytes` (4 bytes of instruction, then the distance) are aimed at.
+    fn targets(bytes: &[u8; 69], at: &[usize]) -> Vec<i64> {
+        at.iter()
+            .map(|&i| super::BOATS_RVA as i64 + i as i64 + 8 + i64::from(i32::from_le_bytes(bytes[i + 4..i + 8].try_into().unwrap())))
+            .collect()
+    }
+
+    #[test]
+    fn a_boat_at_anchor_gets_the_same_numbers_and_one_limit() {
+        // The clock's step and 5.0 a second, as before; then the limit.
+        assert_eq!(targets(&super::BOATS_OLD, &[41, 49]), [0xABB_EF4C, 0x615_A2C4]);
+        assert_eq!(targets(&super::BOATS_NEW, &[35, 43, 51]), [0xABB_EF4C, 0x615_A2C4, super::BOATS_ONE as i64]);
+        // vminss xmm2, xmm2, [..]
+        assert_eq!(super::BOATS_NEW[51..55], [0xC5, 0xEA, 0x5D, 0x15]);
+    }
+
     #[test]
     fn a_load_aimed_at_its_own_constant_is_unchanged() {
         for (rva, old) in [(0x222_6833usize, [0xC5u8, 0xFA, 0x10, 0x05, 0x85, 0x36, 0xF3, 0x03]), (0x222_6045, [0xC5, 0xFA, 0x10, 0x1D, 0x73, 0x3E, 0xF3, 0x03])] {

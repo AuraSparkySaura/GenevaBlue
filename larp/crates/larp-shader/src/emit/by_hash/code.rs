@@ -874,19 +874,21 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
     },
     // CS_GenerateRayCoords (022eb4531da1421b). The fog's picture is worked on in tiles of 4x4 threads, and each group of 8x8 lists its four. Where
     // the picture is no whole number of groups, tiles outside it were listed too and took places the two lists do not have: as many tiles of the
-    // picture were lost when a little sky was in view. The word before the listing jumps to the room behind the program. There a tile whose first
-    // thread lies outside the picture is left out, and the title's own listing follows unchanged.
-    Code { len: 2240, fnv: 0x344d_95a2_00f6_26b7, from: 0x750, to: 0x754, every_host: true, words: &[0xBF82_002C] },
+    // picture were lost when a little sky was in view. Here the first four words leave out a tile whose first thread lies outside the picture;
+    // the title's own listing follows, without its three waits, which mean nothing to the translator and make the room.
+    // (2 Jan 2027: nothing may stand behind this program. It reads a table there, the places of the eight rays around, and the translator takes
+    // that table from the title's own bytes, beginning after the last instruction (`code_dword`). In 1.0.3 these words stood behind it: all
+    // eight became the ray in the picture's corner, and sky between leaves got no ray of its own and no haze.)
     Code {
         len: 2240,
         fnv: 0x344d_95a2_00f6_26b7,
-        from: 0x804,
-        to: 0x87c,
+        from: 0x750,
+        to: 0x7bc,
         every_host: true,
         words: &[
-            0x900C_8240, 0x900D_8241, 0x7DAC_000C, 0x7DAC_0A0D, 0x7E02_0280, 0xD76F_0000, 0x0415_2100, 0xBF8C_C07F, 0xD488_0004, 0x0001_FF02, 0x0000_01F8,
-            0xD501_0002, 0x0011_0280, 0xF424_0118, 0xFA00_0B90, 0x3A04_0481, 0x3406_0485, 0x4C04_0480, 0xE0C8_5000, 0x8002_0403, 0x7E06_0280, 0xBF8C_C07F,
-            0x9304_0405, 0x360C_0404, 0x7E04_0280, 0xBF8C_3F70, 0x4A08_0906, 0xE01C_2000, 0x8000_0004, 0xBF81_0000,
+            0x900C_8240, 0x900D_8241, 0x7DAC_000C, 0x7DAC_0A0D, 0x7E02_0280, 0xD76F_0000, 0x0415_2100, 0xD488_0004, 0x0001_FF02, 0x0000_01F8, 0xD501_0002,
+            0x0011_0280, 0xF424_0118, 0xFA00_0B90, 0x3A04_0481, 0x3406_0485, 0x4C04_0480, 0xE0C8_5000, 0x8002_0403, 0x7E06_0280, 0x9304_0405, 0x360C_0404,
+            0x7E04_0280, 0x4A08_0906, 0xE01C_2000, 0x8000_0004, 0xBF81_0000,
         ],
     },
 ]

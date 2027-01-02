@@ -1630,6 +1630,12 @@ pub(crate) fn sync_on(list: &ID3D12GraphicsCommandList) -> windows::core::Result
     Ok(())
 }
 
+/// Behind copies into buffers on the drawing queue (`copy_queue = 0`): what follows reads what they wrote. Nothing else is waited for.
+pub(crate) fn copied_on(list: &ID3D12GraphicsCommandList) -> windows::core::Result<()> {
+    record(&list.cast()?, &[Global { sync: [SYNC_COPY, SYNC_ALL], access: [ACCESS_COPY_DEST, ACCESS_COMMON] }], &[]);
+    Ok(())
+}
+
 /// [`sync_on`] ahead of jobs of the layer's own that read and write buffers alone (records clamped, triangles made
 /// ahead of a row of lists): with the accesses by name (`named`) nothing is said of the draws' targets.
 pub(crate) fn buffers_on(list: &ID3D12GraphicsCommandList) -> windows::core::Result<()> {

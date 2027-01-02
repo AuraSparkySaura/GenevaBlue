@@ -128,12 +128,15 @@ if ($first) { $lines += $few }
 
 # What long runs before this one used: compiled behind the loading screen or before the start, not at its first use in a street.
 $pipelines = Join-Path $cache 'pipelines'
-New-Item -ItemType Directory -Force $pipelines | Out-Null
-$known = @{ 'used-compute.txt' = 'used-compute.txt'; 'drawn.txt' = 'drawn-pipelines.txt'; 'quads.txt' = 'quad-pipelines.txt' }
-foreach ($list in $known.Keys) {
-  $wanted = Join-Path $pipelines $known[$list]
-  if (-not (Test-Path -LiteralPath $wanted)) { Copy-Item -LiteralPath (Join-Path $here "lists\$list") -Destination $wanted }
+function Add-Known {
+  New-Item -ItemType Directory -Force $pipelines | Out-Null
+  $known = @{ 'used-compute.txt' = 'used-compute.txt'; 'drawn.txt' = 'drawn-pipelines.txt'; 'quads.txt' = 'quad-pipelines.txt' }
+  foreach ($list in $known.Keys) {
+    $wanted = Join-Path $pipelines $known[$list]
+    if (-not (Test-Path -LiteralPath $wanted)) { Copy-Item -LiteralPath (Join-Path $here "lists\$list") -Destination $wanted }
+  }
 }
+Add-Known
 
 # (Settings come from the file alone; a switch left in the environment would change what the log holds, or stop the start.)
 Get-ChildItem env: | Where-Object { $_.Name -like 'LARP_*' -or $_.Name -eq 'RUST_LOG' } | ForEach-Object { Remove-Item "env:$($_.Name)" }
@@ -151,6 +154,8 @@ $about = @(
 )
 $wait = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -ErrorAction SilentlyContinue).TdrDelay
 $about += "Windows waits for the card: $(if ($null -eq $wait) { '2 s, as it comes' } else { "$wait s, set by hand" })"
+$modes = 'SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock', 'SOFTWARE\Policies\Microsoft\Windows\Appx' | ForEach-Object { (Get-ItemProperty -LiteralPath "HKLM:\$_" -ErrorAction SilentlyContinue).AllowDevelopmentWithoutDevLicense }
+$about += "Windows' developer mode: $(if ($modes -contains 1) { 'on' } else { 'off' })"
 $about += Get-CimInstance Win32_VideoController | ForEach-Object { "card: $($_.Name), driver $($_.DriverVersion), $(([string]$_.PNPDeviceID).Split('\')[1])" }
 $computer = Join-Path $out 'computer.txt'
 $about | Set-Content -LiteralPath $computer
@@ -174,6 +179,12 @@ if ('check' -notin $Words -and 'look' -notin $Words) {
   $code = $LASTEXITCODE
   $ErrorActionPreference = 'Stop'
   if ($code -eq 3) { Write-Host 'The settings were closed: nothing was started.'; exit 0 }
+  # (Windows' developer mode was switched on: geneva has put away what was made without it.)
+  if (-not $first -and -not (Test-Path -LiteralPath (Join-Path $pipelines 'created-pipelines.bin'))) {
+    $first = $true
+    Add-Known
+    [IO.File]::WriteAllLines($settings, [string[]]@($lines + $few))
+  }
 }
 
 if ($first -and $room -lt 20) { Write-Host 'Less than 20 GB free on this drive: the first start may not fit.' -ForegroundColor Yellow }

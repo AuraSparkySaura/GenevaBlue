@@ -73,3 +73,4 @@ include!("host/shown.rs");
 include!("host/memory.rs");
 include!("host/faults.rs");
 include!("host/window.rs");
+include!("host/stand.rs");
